@@ -418,7 +418,7 @@ export function ensureOauthClientId(env = readEnv()) {
   const backend = backendInfo(env)
   const fix =
     backend.url && !backend.managed
-      ? "Create a consumer with the backend's own tooling (DDEV: `ddev druxt-add-consumer`,\n  Lando: `lando druxt-add-consumer`) and copy the printed UUID into .env."
+      ? "Create a consumer with the backend's own tooling (DDEV: `ddev druxt-add-consumer`,\n  Lando: `lando druxt-add-consumer`) and copy the printed OAUTH_CLIENT_ID line into .env."
       : 'Run `npm run setup` to provision the backend - it writes this value.'
   exitWithError(`OAUTH_CLIENT_ID is not set in .env.\n\n  ${fix}`)
 }

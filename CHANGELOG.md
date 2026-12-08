@@ -25,7 +25,7 @@ minor is for.
 
 ### Breaking changes
 
-- Drupal 9 to **Drupal 11.4.5**, with druxt on 1.2, simple_oauth on 6.x
+- Drupal 9 to **Drupal 11.4.14**, with druxt on 1.3, simple_oauth on 6.1
   and tome on 1.16, all D11-compatible releases.
 - Provisioning installs with `drush site-install --existing-config`
   rather than `tome:install`. The committed config is the source of
@@ -51,6 +51,12 @@ minor is for.
   install, a site install, the OAuth consumer, and a PHP built-in
   server, driven by `assemble`, `provision`, `start`, `stop` and `info`.
   PHP and Composer are the only requirements.
+- **A fixed OAuth client ID.** The consumer is created as `druxt_app`
+  instead of with a generated UUID, so `.env`, the DDEV and Lando paths
+  and a backend installed again all agree on one ID. An
+  `OAUTH_CLIENT_ID` you have already set still wins. Tome exports the
+  consumer to `drupal/content` as it is saved, so provisioning updates an
+  existing consumer rather than creating a second one.
 - **Dev container** support for VS Code, Codespaces and DevPod, which
   sets the site up on create.
 - **[Lando](https://lando.dev) as a backend option** alongside DDEV, with
@@ -94,9 +100,11 @@ minor is for.
   requires `grant_types`, but enforces both only through the entity
   form - so a programmatic save produced a consumer that could not
   authenticate, and login failed with `invalid_client`. The consumer is
-  now validated before saving, and an OAuth2 scope is created and set as
-  its default, because Simple OAuth 6 ships none and rejects every
-  authorization request until one exists.
+  now validated before saving, and an OAuth2 scope ships in
+  `drupal/config` and is set as its default, because Simple OAuth 6 ships
+  none and rejects every authorization request until one exists. As
+  configuration it arrives with the site install and survives a config
+  import, which a scope created at runtime would not.
 - `npm run dev` no longer fails on a missing export before it does
   anything. The guard it reaches for was never added to `lib.mjs`, so
   the error a reader saw was about a module rather than about their
@@ -138,15 +146,27 @@ minor is for.
 
 ### Dependencies
 
-- `drupal/decoupled_router` is held below 2.0.7. That release gave
+- Drupal core 11.4.14 and Simple OAuth 6.1.5, the latest patch releases
+  within the existing constraints.
+- `drupal/druxt` `^1.3.1` and `drupal/decoupled_router` `^2.0`, locked at
+  1.3.1 and 2.0.7. decoupled_router 2.0.7 gave
   `RouterPathTranslatorSubscriber::onPathTranslation()` a `: void` return
-  type, and druxt 1.2.1 declares its three subscribers without one, so
-  the container fails to rebuild: `drush cr` aborts, Drupal keeps serving
-  from the old container, and druxt's subscribers are silently absent.
-  Nothing here required decoupled_router directly, so only the lock stood
-  between an update and a broken site. The constraint comes off when
-  druxt releases a version carrying the fix
-  ([#3618675](https://www.drupal.org/i/3618675)).
+  type, and druxt 1.2.1 declared its three subscribers without one, so
+  the container failed to rebuild: `drush cr` aborted, Drupal kept
+  serving from the old container, and druxt's subscribers were silently
+  absent. druxt 1.2.2 carried the fix
+  ([#3618675](https://www.drupal.org/i/3618675)), so the hold below
+  2.0.7 is gone. `^1.3.1` requires the release that also makes the exposed
+  JSON:API resource list configurable at `/admin/config/services/druxt`
+  behind an `administer druxt` permission
+  ([#3309969](https://www.drupal.org/i/3309969)) and sets the CORS
+  `allowedMethods` default, so cross-origin requests from a browser succeed.
+  The floor is 1.3.1 rather than 1.3.0 because 1.3.0 fails with a fatal error when it is
+  enabled on a site that already runs JSON:API.
+- The local `ViewsPathTranslatorSubscriber` patch is dropped: both fixes
+  it carried shipped in druxt 1.2.2
+  ([#3558380](https://www.drupal.org/i/3558380),
+  [#3618677](https://www.drupal.org/i/3618677)).
 - Dependabot no longer files version updates. Renovate covers the same
   ecosystems and carries the auto-merge policy, so every bump was
   arriving twice. Dependabot security alerts are unaffected.
