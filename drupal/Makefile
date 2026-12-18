@@ -2,7 +2,7 @@ SHELL=/bin/bash
 
 WEBSERVER_HOST ?= 127.0.0.1
 WEBSERVER_PORT ?= 8888
-DB_FILE ?= /tmp/quickstart-tome-drupal-site.sqlite
+DB_FILE ?= $(CURDIR)/.data/site.sqlite
 # Recipes read these from the environment (.devtools/*) - a plain
 # `make start WEBSERVER_PORT=9000` sets only the Make variable otherwise.
 export WEBSERVER_HOST WEBSERVER_PORT DB_FILE
@@ -70,6 +70,6 @@ login:
 delete destroy: reset
 
 reset: stop
-	rm -f "$(DB_FILE)" /tmp/quickstart-tome-drupal-php-server.log /tmp/quickstart-tome-drupal-php-server.pid > /dev/null 2>&1 || true
+	rm -f "$(DB_FILE)" .data/php-server.log .data/php-server.pid > /dev/null 2>&1 || true
 
 .DEFAULT_GOAL := build

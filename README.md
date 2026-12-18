@@ -275,6 +275,21 @@ Tome sync is a static storage system for content, allowing you to keep your cont
 
 See the project page for more details: https://www.drupal.org/project/tome
 
+## Working on this starter kit
+
+The site and the setup scripts run on Node 16, pinned in `.nvmrc`,
+`nuxt/.nvmrc` and `mise.toml`. Nuxt 2 and Druxt 0.x need it, so the
+runtime stays on 16 until the kit moves to Druxt 2.
+
+The repository's own checks are a separate toolchain. ESLint, cspell,
+markdownlint, commitlint and the script tests need Node 22, and CI runs
+them there. Run them the same way locally:
+
+```bash
+mise exec node@22 -- npm run lint:js
+mise exec node@22 -- npm run test:scripts
+```
+
 ## License
 
 [MIT](https://github.com/druxt/druxt.js/blob/develop/LICENSE)

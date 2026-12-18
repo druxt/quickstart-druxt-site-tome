@@ -211,6 +211,27 @@ describe('dev guards', () => {
   })
 })
 
+describe('backend ownership', () => {
+  it("refuses a listener that is not this checkout's own backend", async () => {
+    // With a local install present, a loopback port held by anything but
+    // this checkout's php -S is another site - never one to serve from.
+    const drushBin = path.join(workspace, 'drupal', 'vendor', 'bin', 'drush')
+    fs.mkdirSync(path.dirname(drushBin), { recursive: true })
+    fs.writeFileSync(drushBin, '')
+    const backend = await stubBackend()
+    writeEnv([`BASE_URL=http://127.0.0.1:${backend.port}`, 'OAUTH_CLIENT_ID=test-client'])
+
+    try {
+      const { code, output } = await run('dev.mjs')
+      assert.equal(code, 1)
+      assert.match(output, /Something other than this checkout's backend is listening/)
+    } finally {
+      backend.server.close()
+      fs.rmSync(path.join(workspace, 'drupal'), { recursive: true, force: true })
+    }
+  })
+})
+
 describe('the Windows guard', () => {
   it('names the routes that work instead of failing part way through', async () => {
     writeEnv([])

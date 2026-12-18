@@ -205,6 +205,9 @@ lint:vale:
   before_script:
     - apt-get update -yqq
     - apt-get install -yqq $PHP_APT_PACKAGES python3 python3-setuptools build-essential
+    # PHP 8.4 builds gd without JPEG and FreeType support unless told to,
+    # even with the development packages installed.
+    - docker-php-ext-configure gd --with-jpeg --with-freetype
     - docker-php-ext-install $PHP_EXTENSIONS
     - curl -sS https://getcomposer.org/installer | php -- --install-dir=/usr/local/bin --filename=composer --version=2.10.2
     - curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.39.1/install.sh | bash
@@ -307,6 +310,10 @@ preview:
   stage: test
   when: manual
   needs: []
+  # The clamp below allows 18000 seconds of preview on top of setup, which
+  # the usual one-hour project default would cut short. Matches the GitHub
+  # preview's timeout-minutes: 360; a runner's own maximum still applies.
+  timeout: 6h
   variables:
     PREVIEW_DURATION_SECONDS: '3600'
     PREVIEW_MODE: 'both'

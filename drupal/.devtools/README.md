@@ -57,13 +57,15 @@ directory in one step, adopting its site UUID instead of generating a new
 one first. `tome:import` then only needs to bring in content and files -
 config is already in place.
 
-## Why the sqlite patch
+## Both database drivers in the config
 
-The committed config is authored against DDEV's MySQL (`mysql: 0` in
-`config/core.extension.yml`). Drupal won't uninstall the module providing
-its own active database driver, so `provision` patches `sqlite: 0` into
-that file additively - alongside `mysql`, never replacing it - and only in
-your local checkout. It's never committed.
+The committed config enables both `mysql` (DDEV, Lando) and `sqlite`
+(this backend) in `config/core.extension.yml`. Drupal won't uninstall the
+module providing its own active database driver, so one config serves
+both. `provision` writes the SQLite connection to the gitignored
+`web/sites/default/settings.local.php`, which `settings.php` includes, and
+keeps the OAuth Consumer out of the Tome export: a provisioned checkout
+has no tracked changes.
 
 ## Environment variables
 
@@ -71,6 +73,8 @@ your local checkout. It's never committed.
 | --- | --- | --- |
 | `WEBSERVER_HOST` | `127.0.0.1` | PHP server bind host |
 | `WEBSERVER_PORT` | auto-discovered (8888+) | PHP server port |
-| `DB_FILE` | `/tmp/quickstart-tome-drupal-site.sqlite` | SQLite database path |
+| `DB_FILE` | `drupal/.data/site.sqlite` | SQLite database path |
 | `OAUTH_CALLBACK` | `http://localhost:3000/callback` | OAuth Consumer redirect URL |
 | `XDEBUG` | unset | Set to any value to enable Xdebug |
+| `WEBSERVER_WAIT_TIMEOUT` | `20` | Seconds `start` waits for the port to open |
+| `WEBSERVER_SERVE_TIMEOUT` | `180` | Seconds `start` keeps retrying until the site answers |

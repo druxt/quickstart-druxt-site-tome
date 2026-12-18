@@ -52,9 +52,8 @@ $values = [
   ))),
 ];
 // Update the consumer if it already exists, rather than always creating
-// one. Tome exports content entities as they are saved, so the consumer
-// lands in drupal/content and the next install imports it back - with a
-// fixed client ID, creating it again would then fail the uniqueness check.
+// one: a consumer that came in with the Tome content import would
+// otherwise fail the client ID uniqueness check.
 $existing = \Drupal::entityTypeManager()->getStorage("consumer")
   ->loadByProperties(["client_id" => $client_id]);
 if ($existing) {
@@ -79,6 +78,19 @@ if ($violations->count() > 0) {
   }
   throw new \RuntimeException("Refusing to save an invalid Consumer - " . implode("; ", $messages));
 }
-$consumer->save();
+// Keep the consumer out of drupal/content. Tome exports every content
+// entity as it is saved, which would leave a consumer.<uuid>.json and an
+// index change in the sync directory after every install - local state,
+// recreated by this script each time, that has no place in the committed
+// content. Tome skips the export while it believes it is importing.
+$importer = \Drupal::service("tome_sync.importer");
+$importing = $importer->isImporting();
+$importer->isImporting(TRUE);
+try {
+  $consumer->save();
+}
+finally {
+  $importer->isImporting($importing);
+}
 echo "\nOAUTH_CLIENT_ID=" . $consumer->getClientId() . "\n\n";
 '

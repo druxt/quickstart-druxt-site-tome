@@ -21,6 +21,7 @@ druxtjs
 druxtsite
 endswith
 extensionless
+freetype
 gdlib
 giget
 hverlin
@@ -57,6 +58,7 @@ openvscode
 phpsab
 phpstan
 phpunit
+pidfile
 recognise
 recognised
 recognises

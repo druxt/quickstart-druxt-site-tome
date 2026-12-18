@@ -20,6 +20,8 @@ web/sites/*/files/
 web/sites/simpletest
 
 # Ignore environment specific files.
+# Local backend state: SQLite database, server log, pidfile.
+.data/
 .env
 web/robots.txt
 .editorconfig

@@ -19,6 +19,14 @@ export const NUXT_DIR = path.join(ROOT, 'nuxt')
 export const ENV_FILE = path.join(ROOT, '.env')
 export const SETUP_LOCK_DIR = path.join(ROOT, '.setup.lock')
 
+// The local backend's state, kept inside this checkout (gitignored) so
+// two checkouts on one machine never share a database, log or pidfile.
+// Mirrors state_dir() in drupal/.devtools/helpers.php.
+export const STATE_DIR = path.join(DRUPAL_DIR, '.data')
+export const DEFAULT_DB_FILE = path.join(STATE_DIR, 'site.sqlite')
+export const SERVER_LOG_FILE = path.join(STATE_DIR, 'php-server.log')
+export const SERVER_PID_FILE = path.join(STATE_DIR, 'php-server.pid')
+
 /**
  * What to tell a Windows user instead of failing midway: the local
  * backend runs a PHP built-in server managed with nohup, lsof, ps and
@@ -223,6 +231,71 @@ export async function waitForPort(host, port, timeoutSeconds = 30) {
     await new Promise((resolve) => setTimeout(resolve, 500))
   }
   return false
+}
+
+/**
+ * The working directory of a process, or null when it cannot be read.
+ * Linux exposes it under /proc; macOS goes through lsof.
+ */
+function processCwd(pid) {
+  try {
+    return fs.readlinkSync(`/proc/${pid}/cwd`)
+  } catch {
+    // No /proc: fall through to lsof.
+  }
+  const result = spawnSync('lsof', ['-a', '-p', String(pid), '-d', 'cwd', '-Fn'], {
+    encoding: 'utf8',
+  })
+  const line = (result.stdout || '').split('\n').find((entry) => entry.startsWith('n'))
+  return line ? line.slice(1) : null
+}
+
+/**
+ * True when a PID is this checkout's PHP built-in server: a `php -S`
+ * whose working directory is drupal/web. Mirrors is_own_server() in
+ * drupal/.devtools/helpers.php.
+ */
+export function isOwnServer(pid) {
+  if (!Number.isInteger(pid) || pid <= 0) return false
+  const ps = spawnSync('ps', ['-p', String(pid), '-o', 'command='], { encoding: 'utf8' })
+  const command = (ps.stdout || '').trim()
+  if (!command.includes('php') || !/\s-S\s/.test(command)) return false
+  let docroot
+  try {
+    docroot = fs.realpathSync(path.join(DRUPAL_DIR, 'web'))
+  } catch {
+    return false
+  }
+  return processCwd(pid) === docroot
+}
+
+/**
+ * True when what listens on `port` is this checkout's own backend, not
+ * another checkout's server or an unrelated service on the same port.
+ * Candidates are the port's listeners and the pidfile's PID, when that
+ * process names the port on its command line.
+ */
+export function ownServerListening(port) {
+  const lsof = spawnSync('lsof', [`-ti:${port}`, '-sTCP:LISTEN'], { encoding: 'utf8' })
+  const candidates = (lsof.stdout || '')
+    .split('\n')
+    .map((line) => Number(line.trim()))
+    .filter((pid) => pid > 0)
+
+  let pidFromFile = null
+  try {
+    pidFromFile = Number(fs.readFileSync(SERVER_PID_FILE, 'utf8').trim())
+  } catch {
+    // No pidfile: rely on the listeners alone.
+  }
+  if (pidFromFile > 0) {
+    const ps = spawnSync('ps', ['-p', String(pidFromFile), '-o', 'command='], { encoding: 'utf8' })
+    if (new RegExp(`:${port}(\\s|$)`).test((ps.stdout || '').trim())) {
+      candidates.push(pidFromFile)
+    }
+  }
+
+  return candidates.some(isOwnServer)
 }
 
 /**
@@ -449,6 +522,23 @@ export async function ensureBackend() {
   }
 
   if (await isPortOpen(backend.host, backend.port)) {
+    // Without a local Drupal install there is no server of this
+    // checkout's to compare against: a loopback BASE_URL then names a
+    // backend the user runs some other way, so use it as it is.
+    const localInstall = fs.existsSync(path.join(DRUPAL_DIR, 'vendor', 'bin', 'drush'))
+    if (!localInstall) {
+      console.log(`Backend (running, not managed by this checkout): ${backend.url}`)
+      console.log('')
+      return backend
+    }
+    if (!ownServerListening(backend.port)) {
+      exitWithError(
+        `Something other than this checkout's backend is listening on port ${backend.port}\n` +
+          `  (another checkout's server, or an unrelated service). Using it would point\n` +
+          '  this frontend at the wrong site. Stop that process, or set WEBSERVER_PORT in\n' +
+          '  .env to a free port and run `npm run devtools -- start`.'
+      )
+    }
     console.log(`Backend (running): ${backend.url}`)
     console.log('')
     return backend
@@ -460,7 +550,7 @@ export async function ensureBackend() {
   const up = await waitForPort(backend.host, backend.port, 30)
   if (!up) {
     console.error(`Backend did not come up at ${backend.url}`)
-    console.error('Log: /tmp/quickstart-tome-drupal-php-server.log')
+    console.error(`Log: ${SERVER_LOG_FILE}`)
     process.exit(1)
   }
 

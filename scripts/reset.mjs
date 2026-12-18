@@ -5,12 +5,22 @@
  */
 
 import fs from 'node:fs'
-import { backendInfo, exitWithError, readEnv, runDevtools } from './lib.mjs'
+import path from 'node:path'
+import {
+  DEFAULT_DB_FILE,
+  DRUPAL_DIR,
+  SERVER_LOG_FILE,
+  SERVER_PID_FILE,
+  backendInfo,
+  exitWithError,
+  readEnv,
+  runDevtools,
+  setupLockInfo,
+} from './lib.mjs'
 
-// Same precedence as drupal/.devtools: environment, then .env, then default.
-const dbFile = process.env.DB_FILE || readEnv().DB_FILE || '/tmp/quickstart-tome-drupal-site.sqlite'
-const logFile = '/tmp/quickstart-tome-drupal-php-server.log'
-const pidFile = '/tmp/quickstart-tome-drupal-php-server.pid'
+// Same precedence as drupal/.devtools: environment, then .env, then
+// default. A relative path resolves from drupal/, where .devtools runs.
+const dbFile = path.resolve(DRUPAL_DIR, process.env.DB_FILE || readEnv().DB_FILE || DEFAULT_DB_FILE)
 
 try {
   const backend = backendInfo()
@@ -25,10 +35,19 @@ try {
     process.exit(0)
   }
 
+  // Setup provisions into the same database: stopping the backend and
+  // deleting the file underneath it leaves a half-installed site.
+  if (setupLockInfo()) {
+    exitWithError(
+      'Setup is running in this checkout - wait for it to finish, then reset.\n' +
+        '  If that setup crashed, delete .setup.lock/ and re-run.'
+    )
+  }
+
   runDevtools('stop')
   fs.rmSync(dbFile, { force: true })
-  fs.rmSync(logFile, { force: true })
-  fs.rmSync(pidFile, { force: true })
+  fs.rmSync(SERVER_LOG_FILE, { force: true })
+  fs.rmSync(SERVER_PID_FILE, { force: true })
   console.log(`Removed ${dbFile}`)
   console.log('')
   console.log('Run `npm run setup` (or `make setup`) for a fresh site.')
