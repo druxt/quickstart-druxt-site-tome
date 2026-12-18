@@ -15,6 +15,19 @@ While it does, the usual 0.x reading applies:
 - **Patch** - fixes and dependency updates that leave the documented
   setup alone.
 
+## Unreleased
+
+### Changed
+
+- Druxt 0.25: `druxt` `^0.25.2`, `druxt-site` `^0.15.2` and `druxt-auth`
+  `^0.5.1`, with `axios` `^0.35.0`, the lowest version druxt 0.25.2 accepts.
+  The Druxt server cache stays off (`druxt.cache: false`).
+
+### Bug fixes
+
+- The Olivero wrapper renders the social region, so the RSS block shows
+  again, and renders the page itself when DruxtSite has no block regions.
+
 ## 0.3.0 (2026-08-21)
 
 A full modernization: Drupal 11, a local backend that needs no Docker,
@@ -75,6 +88,11 @@ minor is for.
 
 ### Bug fixes
 
+- Signed-in users can approve the login consent screen and still read
+  Druxt resources. The authenticated role now has `grant simple_oauth codes`
+  and `access druxt resources`; without them Simple OAuth refused the
+  consent form for every account, and a signed-in user lost the access the
+  anonymous role grants.
 - Login now changes what the site shows. JSON:API was not proxied through
   Nuxt, so the client was handed the backend's absolute URL and its
   requests went cross-origin, carrying none of the app's own headers -
@@ -147,7 +165,11 @@ minor is for.
 ### Dependencies
 
 - Drupal core 11.4.14 and Simple OAuth 6.1.5, the latest patch releases
-  within the existing constraints.
+  within the existing constraints. Simple OAuth 6.1.4 and later carry the
+  fix for SA-CONTRIB-2026-296, a critical access bypass, and add an
+  `Administer consumer access settings` permission, which saving a consumer
+  with automatic authorization now needs. Grant it only to trusted roles.
+  See the [advisory](https://www.drupal.org/sa-contrib-2026-296).
 - `drupal/druxt` `^1.3.1` and `drupal/decoupled_router` `^2.0`, locked at
   1.3.1 and 2.0.7. decoupled_router 2.0.7 gave
   `RouterPathTranslatorSubscriber::onPathTranslation()` a `: void` return

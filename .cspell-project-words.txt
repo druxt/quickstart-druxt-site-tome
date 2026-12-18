@@ -75,3 +75,4 @@ upterm
 valeryan
 vfox
 xauth
+Olivero
