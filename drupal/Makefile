@@ -1,10 +1,9 @@
 SHELL=/bin/bash
 
-WEBSERVER_HOST ?= 127.0.0.1
-WEBSERVER_PORT ?= 8888
-DB_FILE ?= $(CURDIR)/.data/site.sqlite
-# Recipes read these from the environment (.devtools/*) - a plain
-# `make start WEBSERVER_PORT=9000` sets only the Make variable otherwise.
+# No defaults here: .devtools/* resolve the environment, then ../.env,
+# then their own default, and a default set here would hide ../.env.
+# Exporting an unset variable leaves it unset, while a plain
+# `make start WEBSERVER_PORT=9000` still reaches the recipes.
 export WEBSERVER_HOST WEBSERVER_PORT DB_FILE
 
 .PHONY: build assemble provision start stop info describe drush login debug reset delete destroy
@@ -69,7 +68,8 @@ login:
 # DDEV uses `delete` and Lando uses `destroy` for what our `reset` does.
 delete destroy: reset
 
-reset: stop
-	rm -f "$(DB_FILE)" .data/php-server.log .data/php-server.pid > /dev/null 2>&1 || true
+# The root reset resolves DB_FILE the same way and holds setup's lock.
+reset:
+	node ../scripts/reset.mjs
 
 .DEFAULT_GOAL := build

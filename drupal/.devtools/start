@@ -95,14 +95,18 @@ for ($i = 0; $i < $webserver_wait_timeout; $i++) {
   $fp = @fsockopen($webserver_host, (int) $webserver_port, $errno, $errstr, 1);
   if ($fp !== FALSE) {
     fclose($fp);
-    $ready = TRUE;
-    break;
+    // Something answers, but it counts only if it is the server just
+    // launched: another service on the port answers too.
+    if (launched_server_is_ours()) {
+      $ready = TRUE;
+      break;
+    }
   }
 }
 echo PHP_EOL;
 if (!$ready) {
   $log = @file_get_contents(server_log_file()) ?: '';
-  FAIL('Unable to start inbuilt PHP server' . ($log !== '' ? "\n" . $log : ''));
+  FAIL('Unable to start inbuilt PHP server. If another service holds port %s, stop it or set WEBSERVER_PORT in ../.env.%s', $webserver_port, $log !== '' ? "\n" . $log : '');
 }
 PASS('Server started successfully.');
 

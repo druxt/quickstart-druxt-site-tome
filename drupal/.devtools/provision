@@ -36,7 +36,7 @@ require_once __DIR__ . '/helpers.php';
 // Variables.
 // -----------------------------------------------------------------------------
 
-$db_file = resolve_env_value('DB_FILE', default_db_file())[0];
+$db_file = resolve_db_file();
 $oauth_callback = resolve_env_value('OAUTH_CALLBACK', 'http://localhost:3000/callback')[0];
 
 // -----------------------------------------------------------------------------
@@ -50,18 +50,11 @@ TASK('Configuring the SQLite database at %s.', $db_file);
 if (file_exists($db_file)) {
   unlink($db_file);
 }
-// var_export() so a path containing quotes stays valid PHP.
-$db_file_php = var_export($db_file, TRUE);
 // A hash salt here as well as the database: with both already set, the
 // installer treats settings as verified and leaves settings.php alone.
 // Without the salt it writes both into the tracked settings.php.
-$hash_salt_php = var_export(bin2hex(random_bytes(32)), TRUE);
 $settings_local = 'web/sites/default/settings.local.php';
-file_put_contents($settings_local, sprintf(
-  "<?php\n\n/**\n * @file\n * Provision-only override, written fresh each run by .devtools/provision.\n * Gitignored - never committed.\n */\n\n\$databases['default']['default'] = [\n  'driver' => 'sqlite',\n  'database' => %s,\n];\n\n\$settings['hash_salt'] = %s;\n",
-  $db_file_php,
-  $hash_salt_php
-));
+file_put_contents($settings_local, settings_local_php($db_file, bin2hex(random_bytes(32))));
 PASS('SQLite database configured.');
 
 TASK('Running drush site-install --existing-config.');

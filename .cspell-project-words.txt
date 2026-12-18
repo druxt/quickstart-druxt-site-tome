@@ -76,3 +76,5 @@ valeryan
 vfox
 xauth
 Olivero
+MAKEFLAGS
+MAKELEVEL

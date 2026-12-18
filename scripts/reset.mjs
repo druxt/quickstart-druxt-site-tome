@@ -1,7 +1,7 @@
 /**
- * Stop the backend and wipe the throwaway SQLite database - the root-level
- * equivalent of `make reset` in drupal/Makefile. Re-run `npm run setup`
- * for a fresh site.
+ * Stop the backend and wipe the throwaway SQLite database. `make reset`,
+ * in the root and in drupal/, runs this too. Re-run `npm run setup` for a
+ * fresh site.
  */
 
 import fs from 'node:fs'
@@ -11,11 +11,12 @@ import {
   DRUPAL_DIR,
   SERVER_LOG_FILE,
   SERVER_PID_FILE,
+  acquireSetupLock,
   backendInfo,
   exitWithError,
   readEnv,
+  releaseSetupLock,
   runDevtools,
-  setupLockInfo,
 } from './lib.mjs'
 
 // Same precedence as drupal/.devtools: environment, then .env, then
@@ -36,18 +37,23 @@ try {
   }
 
   // Setup provisions into the same database: stopping the backend and
-  // deleting the file underneath it leaves a half-installed site.
-  if (setupLockInfo()) {
+  // deleting the file underneath it leaves a half-installed site. Holding
+  // setup's own lock for the whole reset also keeps a setup from starting
+  // while stop sleeps, rather than only refusing one already running.
+  if (!acquireSetupLock()) {
     exitWithError(
       'Setup is running in this checkout - wait for it to finish, then reset.\n' +
         '  If that setup crashed, delete .setup.lock/ and re-run.'
     )
   }
-
-  runDevtools('stop')
-  fs.rmSync(dbFile, { force: true })
-  fs.rmSync(SERVER_LOG_FILE, { force: true })
-  fs.rmSync(SERVER_PID_FILE, { force: true })
+  try {
+    runDevtools('stop')
+    fs.rmSync(dbFile, { force: true })
+    fs.rmSync(SERVER_LOG_FILE, { force: true })
+    fs.rmSync(SERVER_PID_FILE, { force: true })
+  } finally {
+    releaseSetupLock()
+  }
   console.log(`Removed ${dbFile}`)
   console.log('')
   console.log('Run `npm run setup` (or `make setup`) for a fresh site.')

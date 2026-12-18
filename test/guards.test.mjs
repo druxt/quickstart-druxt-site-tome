@@ -23,14 +23,17 @@ import { FRONTEND_PORTS } from '../scripts/lib.mjs'
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
 let workspace
+let emptyBin
 
 before(() => {
   workspace = fs.mkdtempSync(path.join(os.tmpdir(), 'druxt-guards-'))
   fs.cpSync(path.join(REPO, 'scripts'), path.join(workspace, 'scripts'), { recursive: true })
+  emptyBin = fs.mkdtempSync(path.join(os.tmpdir(), 'druxt-no-php-'))
 })
 
 after(() => {
   fs.rmSync(workspace, { recursive: true, force: true })
+  fs.rmSync(emptyBin, { recursive: true, force: true })
 })
 
 /** Hold a TCP port so the guards see it as occupied. */
@@ -87,8 +90,9 @@ function run(script, { env = {}, stripPhp = false } = {}) {
     delete childEnv.PORT
     Object.assign(childEnv, env)
     if (stripPhp) {
-      // Keep node reachable, drop everything that could provide php.
-      childEnv.PATH = path.dirname(process.execPath)
+      // An empty directory, not node's own: that one can hold a php too.
+      // The child is started through the absolute process.execPath.
+      childEnv.PATH = emptyBin
     }
     const child = spawn(process.execPath, [path.join(workspace, 'scripts', script)], {
       env: childEnv,
@@ -228,6 +232,50 @@ describe('backend ownership', () => {
     } finally {
       backend.server.close()
       fs.rmSync(path.join(workspace, 'drupal'), { recursive: true, force: true })
+    }
+  })
+})
+
+describe('reset', () => {
+  it('holds the setup lock while it stops the backend and deletes the database', async () => {
+    // A setup that starts while .devtools/stop sleeps would provision into
+    // the database reset then deletes. The php here stands in for stop and
+    // records whether the lock is held at that moment.
+    writeEnv([])
+    fs.mkdirSync(path.join(workspace, 'drupal'), { recursive: true })
+    const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'druxt-reset-bin-'))
+    const marker = path.join(bin, 'lock-during-stop')
+    fs.writeFileSync(
+      path.join(bin, 'php'),
+      `#!/bin/sh\nif [ -f ../.setup.lock/lock.json ]; then echo held > '${marker}'; else echo free > '${marker}'; fi\n`,
+      { mode: 0o755 }
+    )
+    try {
+      const { code, output } = await run('reset.mjs', { env: { PATH: bin, DB_FILE: '' } })
+      assert.equal(code, 0, output)
+      assert.equal(fs.readFileSync(marker, 'utf8').trim(), 'held', output)
+      assert.equal(fs.existsSync(path.join(workspace, '.setup.lock')), false, 'and released after')
+    } finally {
+      fs.rmSync(bin, { recursive: true, force: true })
+      fs.rmSync(path.join(workspace, 'drupal'), { recursive: true, force: true })
+    }
+  })
+
+  it('refuses while a setup holds the lock', async () => {
+    writeEnv([])
+    const lockDir = path.join(workspace, '.setup.lock')
+    fs.mkdirSync(lockDir)
+    fs.writeFileSync(
+      path.join(lockDir, 'lock.json'),
+      JSON.stringify({ pid: process.pid, startedAt: Date.now() })
+    )
+    try {
+      const { code, output } = await run('reset.mjs', { env: { DB_FILE: '' } })
+      assert.equal(code, 1, output)
+      assert.match(output, /Setup is running in this checkout/)
+      assert.equal(fs.existsSync(path.join(lockDir, 'lock.json')), true, 'the setup keeps its lock')
+    } finally {
+      fs.rmSync(lockDir, { recursive: true, force: true })
     }
   })
 })
