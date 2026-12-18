@@ -245,13 +245,15 @@ function find_free_port(int $start = 8888, int $max_attempts = 100): int {
 }
 
 /**
- * Stop the dev webserver started by .devtools/start.
+ * Stop the dev webserver started by .devtools/start in this checkout.
  *
- * Prefers the pidfile written at start time, falling back to whatever is
- * bound to the dev port for servers started before the pidfile existed
- * (or via WEBSERVER_PORT changes). Every candidate PID is verified to
- * still be a PHP dev server before it is signalled - the OS reuses PIDs,
- * and the port may hold an unrelated service.
+ * Only ever signals this checkout's own server. Candidates come from the
+ * pidfile written at start time and from whatever listens on the dev
+ * port (a server started before the pidfile existed), and each one must
+ * pass is_own_server(): a PHP built-in server whose working directory is
+ * this checkout's web/. Anything else - another checkout's server on the
+ * same port, an unrelated service, a PID the OS has since reused - is
+ * left alone.
  */
 function stop_webserver(string $port): void {
   $pid_file = server_pid_file();
@@ -262,49 +264,120 @@ function stop_webserver(string $port): void {
     if ($pid !== '' && ctype_digit($pid)) {
       $candidates[] = (int) $pid;
     }
-    @unlink($pid_file);
   }
 
-  // The pidfile can go stale - e.g. a server left running from an earlier
-  // session, or a pidfile write that raced with the process it names.
-  $port_pids = [];
-  @exec(sprintf('lsof -ti:%s 2>/dev/null', escapeshellarg($port)), $port_pids);
-  foreach ($port_pids as $pid) {
-    $pid = trim((string) $pid);
-    if ($pid !== '' && ctype_digit($pid)) {
-      $candidates[] = (int) $pid;
-    }
+  foreach (port_pids($port) as $pid) {
+    $candidates[] = $pid;
   }
 
-  $targets = array_filter(array_unique($candidates), function (int $pid): bool {
-    $command = trim((string) @shell_exec(sprintf('ps -p %d -o command= 2>/dev/null', $pid)));
-    return $command !== '' && str_contains($command, 'php') && str_contains($command, '-S');
-  });
-  if ($targets === []) {
-    return;
-  }
+  $targets = array_values(array_filter(array_unique($candidates), is_own_server(...)));
 
-  // TERM first so the server can exit cleanly; escalate only if it lingers.
+  // TERM first so the server can exit cleanly; escalate only if it
+  // lingers, re-checking ownership in case the PID was reused meanwhile.
   foreach ($targets as $pid) {
     @exec(sprintf('kill %d 2>/dev/null', $pid));
   }
-  usleep(500000);
+  if ($targets !== []) {
+    usleep(500000);
+  }
   foreach ($targets as $pid) {
-    if (trim((string) @shell_exec(sprintf('ps -p %d -o pid= 2>/dev/null', $pid))) !== '') {
+    if (is_own_server($pid)) {
       @exec(sprintf('kill -9 %d 2>/dev/null', $pid));
     }
   }
+
+  // Whatever the pidfile named is gone or was never ours: either way it
+  // no longer describes a running server.
+  @unlink($pid_file);
+}
+
+/**
+ * PIDs of the processes listening on a TCP port.
+ *
+ * @return int[]
+ *   The PIDs, empty when nothing listens or lsof is unavailable.
+ */
+function port_pids(string $port): array {
+  $output = [];
+  @exec(sprintf('lsof -ti:%s -sTCP:LISTEN 2>/dev/null', escapeshellarg($port)), $output);
+  $pids = [];
+  foreach ($output as $line) {
+    $line = trim((string) $line);
+    if ($line !== '' && ctype_digit($line)) {
+      $pids[] = (int) $line;
+    }
+  }
+  return $pids;
+}
+
+/**
+ * Whether a PID is this checkout's PHP built-in server.
+ */
+function is_own_server(int $pid): bool {
+  $command = trim((string) @shell_exec(sprintf('ps -p %d -o command= 2>/dev/null', $pid)));
+  if ($command === '' || !str_contains($command, 'php') || !preg_match('/\s-S\s/', $command)) {
+    return FALSE;
+  }
+  $docroot = realpath(getcwd() . '/web');
+  return $docroot !== FALSE && process_cwd($pid) === $docroot;
+}
+
+/**
+ * The working directory of a process, or NULL when it cannot be read.
+ */
+function process_cwd(int $pid): ?string {
+  // Linux exposes it directly; macOS (no /proc) goes through lsof.
+  $proc = sprintf('/proc/%d/cwd', $pid);
+  if (is_link($proc)) {
+    $cwd = @readlink($proc);
+    return $cwd === FALSE ? NULL : $cwd;
+  }
+  $output = [];
+  @exec(sprintf('lsof -a -p %d -d cwd -Fn 2>/dev/null', $pid), $output);
+  foreach ($output as $line) {
+    if (str_starts_with((string) $line, 'n')) {
+      return substr((string) $line, 1);
+    }
+  }
+  return NULL;
+}
+
+/**
+ * Directory for this checkout's local backend state.
+ *
+ * The SQLite database, the server log and the pidfile all live here, in
+ * the gitignored drupal/.data/, rather than at fixed /tmp paths: a fixed
+ * path is shared by every checkout on the machine, so one checkout's
+ * provision deleted another's database and its stop read another's
+ * pidfile. cwd is stable - every .devtools script runs from drupal/.
+ */
+function state_dir(): string {
+  $dir = getcwd() . '/.data';
+  if (!is_dir($dir) && !@mkdir($dir, 0755, TRUE) && !is_dir($dir)) {
+    FAIL('Unable to create %s.', $dir);
+  }
+  return $dir;
+}
+
+/**
+ * Default path of the throwaway SQLite database (override with DB_FILE).
+ */
+function default_db_file(): string {
+  return state_dir() . '/site.sqlite';
+}
+
+/**
+ * Path of the dev webserver log.
+ */
+function server_log_file(): string {
+  return state_dir() . '/php-server.log';
 }
 
 /**
  * Path of the pidfile tracking the dev webserver process.
  */
 function server_pid_file(): string {
-  // Unique per checkout: a fixed name is shared by every clone of this
-  // repo on the machine, letting one checkout's `stop` kill another
-  // checkout's server (the pidfile written last wins). cwd is stable
-  // here - every .devtools script runs from drupal/.
-  return sprintf('/tmp/quickstart-tome-drupal-php-server-%s.pid', hash('sha256', (string) getcwd()));
+  return state_dir() . '/php-server.pid';
 }
 
 /**
@@ -446,8 +519,19 @@ function drush(string $command, mixed $args = NULL, ?int &$exit_code = NULL): st
   $exit_code_provided = $exit_code !== NULL;
   $exit_code = 0;
 
-  // Drupal installs can exceed PHP's default 128M memory_limit.
-  putenv('PHPRC=' . __DIR__ . '/etc/php.ini');
+  // Drupal installs can exceed PHP's default 128M memory_limit. Added as
+  // an extra scan directory rather than through PHPRC: PHPRC replaces the
+  // host php.ini, dropping its error_reporting, display_errors and any
+  // extensions it loads. A leading separator keeps PHP's compiled-in scan
+  // directory, and an inherited PHP_INI_SCAN_DIR is kept in front, so the
+  // host configuration loads first and only memory_limit is overridden.
+  // An environment variable, unlike `-d`, reaches the child PHP processes
+  // Drush spawns.
+  $scan_dir = (string) getenv('PHP_INI_SCAN_DIR');
+  $etc_dir = __DIR__ . '/etc';
+  if (!in_array($etc_dir, explode(PATH_SEPARATOR, $scan_dir), TRUE)) {
+    putenv('PHP_INI_SCAN_DIR=' . $scan_dir . PATH_SEPARATOR . $etc_dir);
+  }
   $command = 'vendor/bin/drush -r ' . escapeshellarg(getcwd() . '/web') . ' -y ' . $command;
 
   ob_start();

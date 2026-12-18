@@ -325,6 +325,7 @@ jobs:
   # fail loudly, and a too-old PHP must be rejected by the preflight.
   test_install_guardrails:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
         with:
@@ -335,8 +336,17 @@ jobs:
         with:
           node-version-file: .nvmrc
 
+      # Bounded, with the command hash cleared each pass: a failed mv or a
+      # stale hash entry must fail the step, not loop until the job times out.
       - name: Hide the runner's preinstalled PHP
-        run: while command -v php >/dev/null 2>&1; do sudo mv "$(command -v php)" "$(command -v php).hidden"; done
+        run: |
+          for _ in 1 2 3 4 5; do
+            hash -r
+            PHP_BIN=$(command -v php) || exit 0
+            sudo mv "$PHP_BIN" "$PHP_BIN.hidden"
+          done
+          hash -r
+          if command -v php; then echo "php is still on PATH" >&2; exit 1; fi
 
       - name: npm install without PHP succeeds with guidance
         run: |

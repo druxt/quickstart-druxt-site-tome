@@ -24,8 +24,10 @@ import {
   foreground,
   foregroundNpm,
   FRONTEND_PORTS,
+  isOwnServer,
   isPortOpen,
   MINIMUM_PHP,
+  ownServerListening,
   miseAvailable,
   phpBelowMinimum,
   phpVersion,
@@ -252,6 +254,24 @@ describe('isPortOpen', () => {
   it('reports a closed port as closed', async () => {
     // 1 is privileged and never listening in CI.
     assert.equal(await isPortOpen('127.0.0.1', 1, 250), false)
+  })
+})
+
+describe('own-server checks', () => {
+  it('rejects PIDs that are not a php -S in drupal/web', () => {
+    assert.equal(isOwnServer(process.pid), false)
+    assert.equal(isOwnServer(0), false)
+    assert.equal(isOwnServer(Number.NaN), false)
+  })
+
+  it('does not claim a port some other process listens on', async () => {
+    const server = net.createServer()
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+    try {
+      assert.equal(ownServerListening(server.address().port), false)
+    } finally {
+      server.close()
+    }
   })
 })
 

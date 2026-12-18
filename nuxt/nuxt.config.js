@@ -84,6 +84,10 @@ export default {
     proxy: { api: true },
     // Set the default theme to render Site regions.
     site: { theme: 'olivero' },
+    // Druxt 0.25 caches the JSON:API index and menus on the server outside
+    // dev unless told otherwise. Kept off here, as before the upgrade:
+    // turning it on is a separate decision.
+    cache: false,
   },
 
   // Build Configuration: https://go.nuxtjs.dev/config-build
