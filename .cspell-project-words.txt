@@ -75,5 +75,6 @@ upterm
 valeryan
 vfox
 xauth
+Olivero
 MAKEFLAGS
 MAKELEVEL
