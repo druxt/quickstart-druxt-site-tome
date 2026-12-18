@@ -11,10 +11,10 @@ import fs from 'node:fs'
 import net from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { after, before, describe, it } from 'node:test'
 
 import {
-  acquireSetupLock,
   backendInfo,
   backendIsProvisionedHere,
   ddevProjectHost,
@@ -34,12 +34,8 @@ import {
   portIsRegistered,
   printCommands,
   readEnv,
-  releaseSetupLock,
   run,
   runNpm,
-  SETUP_LOCK_DIR,
-  setupLockContentionMessage,
-  setupLockInfo,
   toolAvailable,
   waitForPort,
 } from '../scripts/lib.mjs'
@@ -137,6 +133,36 @@ describe('readEnv', () => {
 })
 
 describe('the setup lock', () => {
+  // Against a throwaway copy of scripts/, never this checkout's own
+  // .setup.lock: a setup running here would have its live lock cleared.
+  const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+  let workspace
+  let acquireSetupLock
+  let releaseSetupLock
+  let SETUP_LOCK_DIR
+  let setupLockContentionMessage
+  let setupLockInfo
+
+  before(async () => {
+    workspace = fs.mkdtempSync(path.join(os.tmpdir(), 'druxt-lock-'))
+    fs.cpSync(path.join(repo, 'scripts'), path.join(workspace, 'scripts'), { recursive: true })
+    ;({
+      acquireSetupLock,
+      releaseSetupLock,
+      SETUP_LOCK_DIR,
+      setupLockContentionMessage,
+      setupLockInfo,
+    } = await import(pathToFileURL(path.join(workspace, 'scripts', 'lib.mjs')).href))
+  })
+
+  after(() => {
+    fs.rmSync(workspace, { recursive: true, force: true })
+  })
+
+  it('lives in the copy, not in this checkout', () => {
+    assert.equal(SETUP_LOCK_DIR, path.join(workspace, '.setup.lock'))
+  })
+
   it('is exclusive, and releases cleanly', () => {
     assert.equal(setupLockInfo(), null, 'no lock at rest')
     assert.equal(acquireSetupLock(), true, 'first acquire wins')
@@ -164,6 +190,30 @@ describe('the setup lock', () => {
     )
     assert.equal(setupLockInfo(), null, 'a dead owner means stale')
     assert.equal(fs.existsSync(SETUP_LOCK_DIR), false, 'and the debris is gone')
+  })
+
+  it('stops listening for exit once released', () => {
+    const before = process.listenerCount('exit')
+    acquireSetupLock()
+    assert.equal(process.listenerCount('exit'), before + 1)
+    releaseSetupLock()
+    assert.equal(process.listenerCount('exit'), before)
+  })
+
+  it('never removes a lock another setup took after it released', () => {
+    // A second setup can take the lock between this one's release and its
+    // exit, and this one's exit must not delete that live lock.
+    acquireSetupLock()
+    releaseSetupLock()
+    fs.mkdirSync(SETUP_LOCK_DIR, { recursive: true })
+    const other = { pid: process.ppid, startedAt: Date.now() }
+    fs.writeFileSync(path.join(SETUP_LOCK_DIR, 'lock.json'), JSON.stringify(other))
+    try {
+      releaseSetupLock()
+      assert.deepEqual(setupLockInfo(), other, 'the other setup still holds it')
+    } finally {
+      fs.rmSync(SETUP_LOCK_DIR, { recursive: true, force: true })
+    }
   })
 
   it('treats a lock it cannot read as held', () => {
@@ -332,8 +382,14 @@ describe('phpVersion', () => {
   })
 
   it('is null when there is no php at all', () => {
-    process.env.PATH = path.dirname(process.execPath)
-    assert.equal(phpVersion(), null)
+    // An empty directory, not node's own: that one can hold a php too.
+    const empty = fs.mkdtempSync(path.join(os.tmpdir(), 'druxt-no-php-'))
+    try {
+      process.env.PATH = empty
+      assert.equal(phpVersion(), null)
+    } finally {
+      fs.rmSync(empty, { recursive: true, force: true })
+    }
   })
 })
 

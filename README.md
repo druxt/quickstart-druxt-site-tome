@@ -23,9 +23,10 @@ npm run dev
 `--install` runs the full setup automatically: frontend, Composer, and a
 local Drupal 11 + SQLite backend, installed straight from the committed
 Tome config and content. It needs PHP 8.3 or newer and Composer on
-`PATH`. Without them it installs the frontend only, prints the next steps
-and still exits cleanly, so the install never fails on a machine that
-cannot run the backend.
+`PATH`. Without them it stops after the root package, prints the next
+steps and still exits cleanly, so the install never fails on a machine
+that cannot run the backend. Run `npm run setup` once they are there to
+install the frontend and the backend.
 
 The `@1` is deliberate. giget 2 and newer call `fetch`, which needs Node
 18, and this site runs on [Node 16](.nvmrc) - an unpinned `giget@latest`
@@ -163,6 +164,10 @@ letting Nuxt fall back to a random port and break login.
 A port outside 3000-3009 has no registered callback, so `npm run dev`
 refuses that too. To use one, set `OAUTH_CALLBACK` in `.env` to
 `http://localhost:<port>/callback` and re-run `npm run provision`.
+Provisioning deletes the SQLite database and installs the site again
+from the committed config and Tome content, so anything that exists only
+in the database is lost. Export it first with
+`npm run drush -- tome:export`.
 
 #### Login fails with invalid_client in a dev container
 

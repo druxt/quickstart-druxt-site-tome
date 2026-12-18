@@ -323,6 +323,36 @@ function is_own_server(int $pid): bool {
 }
 
 /**
+ * The settings.local.php provisioning writes: the SQLite database of the
+ * local backend and a hash salt.
+ *
+ * The database is skipped inside a DDEV or Lando container. settings.php
+ * includes this file last, so a database set here would replace the one
+ * DDEV's settings.ddev.php or Lando's install configured, and the container
+ * would try to use a host-only SQLite path.
+ */
+function settings_local_php(string $db_file, string $hash_salt): string {
+  return sprintf(
+    "<?php\n\n/**\n * @file\n * Provision-only override, written fresh each run by .devtools/provision.\n * Gitignored - never committed.\n */\n\n// The local backend's database. DDEV and Lando configure their own.\nif (getenv('IS_DDEV_PROJECT') !== 'true' && getenv('LANDO') !== 'ON') {\n  \$databases['default']['default'] = [\n    'driver' => 'sqlite',\n    'database' => %s,\n  ];\n}\n\n\$settings['hash_salt'] = %s;\n",
+    // var_export() so a path containing quotes stays valid PHP.
+    var_export($db_file, TRUE),
+    var_export($hash_salt, TRUE)
+  );
+}
+
+/**
+ * Whether the server the pidfile names is still this checkout's server.
+ *
+ * Without lsof, port_pids() sees nothing, so a port another service holds
+ * goes unnoticed until php -S fails to bind. That service still answers on
+ * the port, and only this check tells the two apart.
+ */
+function launched_server_is_ours(): bool {
+  $pid = trim((string) @file_get_contents(server_pid_file()));
+  return $pid !== '' && ctype_digit($pid) && is_own_server((int) $pid);
+}
+
+/**
  * The working directory of a process, or NULL when it cannot be read.
  */
 function process_cwd(int $pid): ?string {
@@ -364,6 +394,18 @@ function state_dir(): string {
  */
 function default_db_file(): string {
   return state_dir() . '/site.sqlite';
+}
+
+/**
+ * The SQLite file to use: DB_FILE from the environment or ../.env, else the
+ * default. A relative path is resolved against the working directory,
+ * drupal/, where the install and drush run. Left relative, it would reach
+ * settings.local.php as it is, and the server, which runs from web/, would
+ * open a different, empty file.
+ */
+function resolve_db_file(): string {
+  $db_file = resolve_env_value('DB_FILE', default_db_file())[0];
+  return $db_file[0] === '/' ? $db_file : getcwd() . '/' . $db_file;
 }
 
 /**

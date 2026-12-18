@@ -73,7 +73,7 @@ has no tracked changes.
 | --- | --- | --- |
 | `WEBSERVER_HOST` | `127.0.0.1` | PHP server bind host |
 | `WEBSERVER_PORT` | auto-discovered (8888+) | PHP server port |
-| `DB_FILE` | `drupal/.data/site.sqlite` | SQLite database path |
+| `DB_FILE` | `drupal/.data/site.sqlite` | SQLite database path. A relative path resolves from `drupal/`. |
 | `OAUTH_CALLBACK` | `http://localhost:3000/callback` | OAuth Consumer redirect URL |
 | `XDEBUG` | unset | Set to any value to enable Xdebug |
 | `WEBSERVER_WAIT_TIMEOUT` | `20` | Seconds `start` waits for the port to open |
