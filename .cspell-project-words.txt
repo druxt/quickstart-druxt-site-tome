@@ -16,6 +16,7 @@ ddev
 devpod
 docroot
 drush
+drupalcode
 druxt
 druxtjs
 druxtsite

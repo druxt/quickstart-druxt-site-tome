@@ -158,7 +158,19 @@ jobs:
 
       - name: Validate and install Composer dependencies
         working-directory: drupal
-        run: composer validate --strict && composer install --no-interaction --no-progress
+        # Retried because the Tome patches come from git.drupalcode.org,
+        # which answers 429 when the runners' shared IPs pass its limit of
+        # 360 unauthenticated requests a minute.
+        run: |
+          composer validate --strict
+          for attempt in 1 2 3; do
+            composer install --no-interaction --no-progress && exit 0
+            if [ "$attempt" -lt 3 ]; then
+              echo "::warning::composer install failed (attempt $attempt of 3), retrying in 30 seconds"
+              sleep 30
+            fi
+          done
+          exit 1
 
       # Not `npm run build` - Druxt fetches the JSON:API index at build
       # time, so building needs a live Drupal backend. That happens in

@@ -28,8 +28,20 @@ else
 fi
 DRUPAL_ROOT="$PROJECT_ROOT/web"
 
-# Install composer dependencies.
-composer install --working-dir="$PROJECT_ROOT"
+# Install composer dependencies. Retried because the Tome patches come
+# from git.drupalcode.org, which answers 429 when a shared IP passes its
+# limit of 360 unauthenticated requests a minute.
+for attempt in 1 2 3; do
+  if composer install --working-dir="$PROJECT_ROOT"; then
+    break
+  fi
+  if [ "$attempt" -eq 3 ]; then
+    echo "composer install failed after 3 attempts." >&2
+    exit 1
+  fi
+  echo "composer install failed (attempt $attempt of 3), retrying in 30 seconds." >&2
+  sleep 30
+done
 
 # Install Drupal directly from the committed config (adopts its site UUID -
 # a plain `tome:install` does site-install then a separate config:import,

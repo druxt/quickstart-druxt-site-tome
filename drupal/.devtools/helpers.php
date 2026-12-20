@@ -533,10 +533,11 @@ function passthru_or_fail(string $cmd, string $format = '', string|int|float ...
  * Run a command via passthru, retrying on failure before giving up.
  *
  * For long network-bound steps (composer install): registries and GitHub
- * throw transient 5xx errors, and the step resumes from cache - a retry
- * finishes the job instead of failing the whole first run.
+ * throw transient 5xx errors, git.drupalcode.org answers 429 for a minute
+ * once a shared IP passes its limit, and the step resumes from cache - a
+ * retry finishes the job instead of failing the whole first run.
  */
-function passthru_with_retries(string $cmd, int $attempts = 3, int $delay_seconds = 10): void {
+function passthru_with_retries(string $cmd, int $attempts = 3, int $delay_seconds = 30): void {
   for ($attempt = 1; $attempt <= $attempts; $attempt++) {
     $exit_code = 0;
     passthru($cmd, $exit_code);
