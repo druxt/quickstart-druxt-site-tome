@@ -292,6 +292,22 @@ function stop_webserver(string $port): void {
 }
 
 /**
+ * Delete the SQLite database and the files SQLite keeps beside it.
+ *
+ * Drupal opens SQLite in WAL mode, so a database is up to four files. A
+ * -wal file left behind holds pages of the old database, and SQLite
+ * applies them to a new database at the same path, which corrupts it.
+ */
+function remove_database(string $db_file): void {
+  foreach (['', '-wal', '-shm', '-journal'] as $suffix) {
+    $file = $db_file . $suffix;
+    if (file_exists($file) && !@unlink($file)) {
+      FAIL('Could not delete %s.', $file);
+    }
+  }
+}
+
+/**
  * PIDs of the processes listening on a TCP port.
  *
  * @return int[]

@@ -266,6 +266,19 @@ describe('content left by a login', { skip: !hasPhp && 'no PHP on PATH' }, () =>
   })
 })
 
+describe('removing the database', { skip: !hasPhp && 'no PHP on PATH' }, () => {
+  it('deletes the SQLite WAL files with it', () => {
+    // Drupal runs SQLite in WAL mode. A -wal file left behind is applied to
+    // the next database at the same path, and corrupts it.
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'druxt-db-$site-'))
+    const db = path.join(dir, 'site.sqlite')
+    for (const suffix of ['', '-wal', '-shm', '-journal']) fs.writeFileSync(`${db}${suffix}`, '')
+    php(`\\QuickstartTomeDevTools\\remove_database(${phpString(db)});`, { cwd: dir })
+    assert.deepEqual(fs.readdirSync(dir), [])
+    fs.rmSync(dir, { recursive: true, force: true })
+  })
+})
+
 describe('a failing drush command', { skip: !hasPhp && 'no PHP on PATH' }, () => {
   it('prints what drush printed before the failure message', () => {
     // Provision captures drush's output, so without this a failed import

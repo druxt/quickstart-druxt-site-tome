@@ -48,7 +48,11 @@ try {
   }
   try {
     runDevtools('stop')
-    fs.rmSync(dbFile, { force: true })
+    // Drupal runs SQLite in WAL mode: a -wal file left behind would be
+    // applied to the next database at this path, and corrupt it.
+    for (const suffix of ['', '-wal', '-shm', '-journal']) {
+      fs.rmSync(`${dbFile}${suffix}`, { force: true })
+    }
     fs.rmSync(SERVER_LOG_FILE, { force: true })
     fs.rmSync(SERVER_PID_FILE, { force: true })
   } finally {

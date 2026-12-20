@@ -164,6 +164,11 @@ if ($login_exit_code === 0 && $login_link !== '') {
   echo 'Login     : ' . $login_link . PHP_EOL;
 }
 echo PHP_EOL;
+if ($login_exit_code !== 0 && is_file(resolve_db_file())) {
+  // Installed, yet drush cannot use it: the database is broken, and the
+  // frontend would only show errors.
+  FAIL('The site is installed at %s, but drush cannot use it. Run `npm run reset`, then `npm run setup`.', resolve_db_file());
+}
 if ($login_exit_code !== 0) {
   echo '> Next steps:' . PHP_EOL;
   echo '  .devtools/provision    # Provision the site (first run / reset)' . PHP_EOL;

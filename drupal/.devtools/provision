@@ -47,9 +47,10 @@ echo '===============================' . PHP_EOL;
 echo PHP_EOL;
 
 TASK('Configuring the SQLite database at %s.', $db_file);
-if (file_exists($db_file)) {
-  unlink($db_file);
-}
+// A running backend holds the old database open, and would keep writing to
+// it while the new one is installed at the same path.
+stop_webserver(resolve_webserver(FALSE, FALSE)['port']);
+remove_database($db_file);
 // A hash salt here as well as the database: with both already set, the
 // installer treats settings as verified and leaves settings.php alone.
 // Without the salt it writes both into the tracked settings.php.

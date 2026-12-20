@@ -261,6 +261,27 @@ describe('reset', () => {
     }
   })
 
+  it('deletes the SQLite WAL files with the database', async () => {
+    // Drupal runs SQLite in WAL mode. A -wal file left behind is applied to
+    // the next database at the same path, and corrupts it.
+    const db = path.join(workspace, 'drupal', 'site.sqlite')
+    writeEnv([`DB_FILE=${db}`])
+    fs.mkdirSync(path.join(workspace, 'drupal'), { recursive: true })
+    for (const suffix of ['', '-wal', '-shm', '-journal']) fs.writeFileSync(`${db}${suffix}`, '')
+    const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'druxt-reset-bin-'))
+    fs.writeFileSync(path.join(bin, 'php'), '#!/bin/sh\nexit 0\n', { mode: 0o755 })
+    try {
+      const { code, output } = await run('reset.mjs', { env: { PATH: bin, DB_FILE: '' } })
+      assert.equal(code, 0, output)
+      for (const suffix of ['', '-wal', '-shm', '-journal']) {
+        assert.equal(fs.existsSync(`${db}${suffix}`), false, `site.sqlite${suffix} is gone`)
+      }
+    } finally {
+      fs.rmSync(bin, { recursive: true, force: true })
+      fs.rmSync(path.join(workspace, 'drupal'), { recursive: true, force: true })
+    }
+  })
+
   it('refuses while a setup holds the lock', async () => {
     writeEnv([])
     const lockDir = path.join(workspace, '.setup.lock')
