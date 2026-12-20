@@ -1,0 +1,199 @@
+#!/usr/bin/env php
+<?php
+
+/**
+ * @file
+ * Provision the site: install a throwaway SQLite database directly from
+ * the committed config (adopting its site UUID), import Tome-tracked
+ * content and files, generate OAuth keys, and create a Consumer so the
+ * Nuxt frontend can authenticate.
+ *
+ * Unlike quickstart's `provision` (a fresh `site:install standard`, no
+ * committed config to import), this repo's config IS the source of
+ * truth - `simple_oauth`, `druxt`, and JSON:API read-write are already
+ * enabled in `config/`. `drush site-install --existing-config` installs
+ * straight from it. A plain `tome:install` does a fresh `site-install`
+ * then a *separate* `config:import`, which fails ("Site UUID in source
+ * storage does not match the target storage") because the fresh install
+ * already generated its own random UUID before the import ever runs -
+ * `--existing-config` avoids that by adopting the config's UUID as part
+ * of the same install step.
+ *
+ * The committed config enables both the `mysql` and `sqlite` driver
+ * modules, so the same config installs on DDEV/Lando (MySQL) and here
+ * (SQLite) - Drupal refuses to uninstall the module providing its active
+ * database driver. settings.php includes settings.local.php, which this
+ * script writes with the SQLite connection. Nothing tracked is modified.
+ */
+
+declare(strict_types=1);
+
+namespace QuickstartTomeDevTools;
+
+require_once __DIR__ . '/helpers.php';
+
+// -----------------------------------------------------------------------------
+// Variables.
+// -----------------------------------------------------------------------------
+
+$db_file = resolve_db_file();
+$oauth_callback = resolve_env_value('OAUTH_CALLBACK', 'http://localhost:3000/callback')[0];
+
+// -----------------------------------------------------------------------------
+
+echo '===============================' . PHP_EOL;
+echo '         🚀 PROVISION          ' . PHP_EOL;
+echo '===============================' . PHP_EOL;
+echo PHP_EOL;
+
+TASK('Configuring the SQLite database at %s.', $db_file);
+// A running backend holds the old database open, and would keep writing to
+// it while the new one is installed at the same path.
+stop_webserver(resolve_webserver(FALSE, FALSE)['port']);
+remove_database($db_file);
+// A hash salt here as well as the database: with both already set, the
+// installer treats settings as verified and leaves settings.php alone.
+// Without the salt it writes both into the tracked settings.php.
+$settings_local = 'web/sites/default/settings.local.php';
+file_put_contents($settings_local, settings_local_php($db_file, bin2hex(random_bytes(32))));
+PASS('SQLite database configured.');
+
+TASK('Running drush site-install --existing-config.');
+drush('site-install --existing-config');
+PASS('Site installed from committed config.');
+
+TASK('Importing Tome-tracked content and files.');
+// Tokens from an earlier login, written before settings.php kept them out.
+$removed = remove_content_of_types(getcwd() . '/content', ['oauth2_token']);
+if ($removed !== []) {
+  INFO('Removed %d OAuth token(s) left in content/ by an earlier login.', count($removed));
+}
+drush('tome:import');
+PASS('Content and files imported.');
+
+TASK('Generating OAuth keys.');
+// simple_oauth.settings public_key/private_key are already committed,
+// pointing at ../keys/* (relative to web/, matching the cwd
+// `.devtools/start` runs the webserver from - not this script's cwd).
+$keys_dir = getcwd() . '/keys';
+if (!is_dir($keys_dir) && !mkdir($keys_dir, 0755, TRUE) && !is_dir($keys_dir)) {
+  FAIL('Unable to create %s.', $keys_dir);
+}
+drush('simple-oauth:generate-keys %s', $keys_dir);
+PASS('OAuth keys generated at %s.', $keys_dir);
+
+TASK('Creating the Druxt OAuth Consumer.');
+// A fixed default rather than a generated UUID. A PKCE client ID is public
+// by definition - the frontend puts it in the authorize URL - so nothing is
+// gained by making it unguessable, while a stable value is what lets .env,
+// the DDEV and Lando paths and a backend installed again agree on one ID
+// without anyone copying a UUID between them. An existing OAUTH_CLIENT_ID
+// still wins, so a site already pointed at a consumer keeps it.
+[$client_id] = resolve_env_value('OAUTH_CLIENT_ID', 'druxt_app');
+putenv('OAUTH_CLIENT_ID=' . $client_id);
+putenv('OAUTH_CALLBACK=' . $oauth_callback);
+drush('php-eval %s', <<<'PHP'
+// The scope is configuration, so it ships in drupal/config and arrives
+// with site-install --existing-config, rather than being built here. A
+// scope created at runtime would be missing from the sync directory, and
+// the next config import would delete it and break every login. Its ID is
+// still needed below, as the consumer's default scope.
+$scope_id = "druxt";
+
+// An explicit emptiness check rather than ?:, because PHP truthiness
+// would turn a client ID of "0" into the default while the caller above
+// preserves it, leaving the consumer and .env pointed at different IDs.
+$client_id = getenv("OAUTH_CLIENT_ID");
+if ($client_id === FALSE || $client_id === "") {
+  $client_id = "druxt_app";
+}
+$values = [
+  "owner_id"     => 1,
+  // client_id, not uuid: simple_oauth 6 looks consumers up by this field,
+  // and consumers only enforces it through form validation, so a
+  // programmatic save leaves it empty and every OAuth request fails with
+  // invalid_client. The entity uuid is deliberately NOT set to the same
+  // value - it is validated as a real UUID, which is the only reason this
+  // ID used to be a generated one.
+  "client_id"    => $client_id,
+  "label"        => "Druxt",
+  "description"  => "DruxtJS is a bridge between frameworks, Drupal in the back, Nuxt in the front.\n\nhttps://druxtjs.org",
+  "confidential" => FALSE,
+  "pkce"         => TRUE,
+  // Required by simple_oauth 6 and, like client_id, enforced only in the
+  // form - a programmatic save leaves it empty and the token request
+  // fails with unsupported_grant_type. refresh_token lets the frontend
+  // renew a session without sending the user back through login.
+  "grant_types"  => ["authorization_code", "refresh_token"],
+  // The default scope for this grant: with it set, a request that sends
+  // no scope (or an empty one, as druxt-auth does) resolves to this
+  // rather than being rejected.
+  "authorization_code_scopes" => [$scope_id],
+  // Multi-value on purpose. The browser builds redirect_uri from its own
+  // origin, and an IDE forwarding container port 3000 lands on the next
+  // free HOST port (3001, 3002, ...) when 3000 is taken - league then
+  // rejects the unregistered redirect_uri as, confusingly,
+  // invalid_client. Registering the nearby ports keeps login working in
+  // forwarded dev sessions.
+  "redirect"     => array_values(array_unique(array_merge(
+    [getenv("OAUTH_CALLBACK") ?: "http://localhost:3000/callback"],
+    array_map(fn ($port) => "http://localhost:{$port}/callback", range(3000, 3009)),
+  ))),
+];
+// Update the consumer if it already exists, rather than always creating
+// one: a consumer that came in with the Tome content import would
+// otherwise fail the client ID uniqueness check.
+$existing = \Drupal::entityTypeManager()->getStorage("consumer")
+  ->loadByProperties(["client_id" => $client_id]);
+if ($existing) {
+  $consumer = reset($existing);
+  foreach ($values as $field => $value) {
+    $consumer->set($field, $value);
+  }
+}
+else {
+  $consumer = \Drupal\consumers\Entity\Consumer::create($values);
+}
+// Validate before saving: these fields are required, but only the
+// entity form enforces that, so a programmatic save silently produces a
+// consumer that cannot authenticate. Two separate bugs shipped that way
+// (empty client_id, empty grant_types), each surfacing only as a failed
+// login. Fail here instead.
+$violations = $consumer->validate();
+if ($violations->count() > 0) {
+  $messages = [];
+  foreach ($violations as $violation) {
+    $messages[] = $violation->getPropertyPath() . ": " . strip_tags((string) $violation->getMessage());
+  }
+  throw new \RuntimeException("Refusing to save an invalid Consumer - " . implode("; ", $messages));
+}
+// Keep the consumer out of drupal/content. Tome exports every content
+// entity as it is saved, which would leave a consumer.<uuid>.json and an
+// index change in the sync directory after every install - local state,
+// recreated by this script each time, that has no place in the committed
+// content. Tome skips the export while it believes it is importing.
+$importer = \Drupal::service("tome_sync.importer");
+$importing = $importer->isImporting();
+$importer->isImporting(TRUE);
+try {
+  $consumer->save();
+}
+finally {
+  $importer->isImporting($importing);
+}
+PHP);
+dotenv_write_var('OAUTH_CLIENT_ID', $client_id);
+PASS('Consumer created (client ID %s); OAUTH_CLIENT_ID written to ../.env.', $client_id);
+
+echo PHP_EOL;
+echo '===============================' . PHP_EOL;
+echo '   🚀 PROVISION COMPLETE  ✅  ' . PHP_EOL;
+echo '===============================' . PHP_EOL;
+echo PHP_EOL;
+echo 'Database: ' . $db_file . PHP_EOL;
+echo 'Client ID: ' . $client_id . PHP_EOL;
+echo PHP_EOL;
+echo '> Next steps:' . PHP_EOL;
+echo '  .devtools/start    # Start the webserver' . PHP_EOL;
+echo PHP_EOL;
+

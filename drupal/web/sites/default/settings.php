@@ -264,6 +264,14 @@ $databases = [];
 $settings['config_sync_directory'] = '../config';
 
 /**
+ * Entity types Tome never writes to the content directory.
+ *
+ * Simple OAuth saves a token entity for every login. Exported, they would
+ * break the next tome:import. Read by a patch to Tome (see composer.json).
+ */
+$settings['tome_sync_excluded_entity_types'] = ['oauth2_token'];
+
+/**
  * Settings:
  *
  * $settings contains environment-specific configuration, such as the files
@@ -774,7 +782,7 @@ if (file_exists(__DIR__ . '/settings.ddev.php') && getenv('IS_DDEV_PROJECT') == 
  *
  * Keep this code block at the end of this file to take full effect.
  */
-#
-# if (file_exists($app_root . '/' . $site_path . '/settings.local.php')) {
-#   include $app_root . '/' . $site_path . '/settings.local.php';
-# }
+
+if (file_exists($app_root . '/' . $site_path . '/settings.local.php')) {
+  include $app_root . '/' . $site_path . '/settings.local.php';
+}
