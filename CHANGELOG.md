@@ -88,12 +88,13 @@ minor is for.
   tokens already there.
 - A failed drush step in provisioning prints drush's own output, not
   only the command that failed.
-- Login now changes what the site shows. JSON:API was not proxied through
-  Nuxt, so the client was handed the backend's absolute URL and its
-  requests went cross-origin, carrying none of the app's own headers -
-  including the bearer token druxt-auth sets after a successful login.
-  Every request stayed anonymous, so the account menu kept rendering
-  "Log in" to someone who had just logged in.
+- Requests from the browser now carry the login. JSON:API was not
+  proxied through Nuxt, so the client was handed the backend's absolute
+  URL and its requests went cross-origin, carrying none of the app's own
+  headers - including the bearer token druxt-auth sets after a
+  successful login. Every request stayed anonymous. The server-rendered
+  menu still shows "Log in" after a login
+  ([#68](https://github.com/druxt/quickstart-druxt-site-tome/issues/68)).
 - Druxt modules moved from `buildModules` to `modules`. `buildModules`
   are not loaded by `nuxt start`, so the proxy and authentication
   registrations vanished in production while the dev server looked fine.
