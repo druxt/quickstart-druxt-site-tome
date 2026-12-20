@@ -74,8 +74,41 @@ export function setupLockInfo() {
     return raw
   } catch {
     // The owning process is gone (crash, container rebuild) - stale.
-    fs.rmSync(SETUP_LOCK_DIR, { recursive: true, force: true })
+    clearStaleSetupLock(raw)
     return null
+  }
+}
+
+const SETUP_LOCK_RECLAIM_DIR = `${SETUP_LOCK_DIR}.reclaim`
+
+/**
+ * Remove a stale lock, but only the one `observed` saw. Two setups can
+ * both find the same dead owner; without this, the slower one deletes the
+ * lock the faster one has just taken, and both run. Reclaiming happens
+ * under its own atomic directory, and the lock is read again inside it.
+ */
+export function clearStaleSetupLock(observed) {
+  try {
+    fs.mkdirSync(SETUP_LOCK_RECLAIM_DIR)
+  } catch {
+    // Another setup is reclaiming. One that crashed mid-reclaim leaves the
+    // directory behind, so clear it once it is clearly abandoned.
+    try {
+      if (Date.now() - fs.statSync(SETUP_LOCK_RECLAIM_DIR).mtimeMs > 60_000) {
+        fs.rmSync(SETUP_LOCK_RECLAIM_DIR, { recursive: true, force: true })
+      }
+    } catch {
+      // Gone already.
+    }
+    return
+  }
+  try {
+    const current = readSetupLock()
+    if (current?.pid === observed.pid && current.startedAt === observed.startedAt) {
+      fs.rmSync(SETUP_LOCK_DIR, { recursive: true, force: true })
+    }
+  } finally {
+    fs.rmSync(SETUP_LOCK_RECLAIM_DIR, { recursive: true, force: true })
   }
 }
 

@@ -138,6 +138,7 @@ describe('the setup lock', () => {
   const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
   let workspace
   let acquireSetupLock
+  let clearStaleSetupLock
   let releaseSetupLock
   let SETUP_LOCK_DIR
   let setupLockContentionMessage
@@ -148,6 +149,7 @@ describe('the setup lock', () => {
     fs.cpSync(path.join(repo, 'scripts'), path.join(workspace, 'scripts'), { recursive: true })
     ;({
       acquireSetupLock,
+      clearStaleSetupLock,
       releaseSetupLock,
       SETUP_LOCK_DIR,
       setupLockContentionMessage,
@@ -190,6 +192,36 @@ describe('the setup lock', () => {
     )
     assert.equal(setupLockInfo(), null, 'a dead owner means stale')
     assert.equal(fs.existsSync(SETUP_LOCK_DIR), false, 'and the debris is gone')
+  })
+
+  it('leaves a lock taken after it saw the stale one', () => {
+    // Two setups find the same dead owner. The faster one clears it and
+    // takes the lock; the slower one must not then delete that live lock.
+    const stale = { pid: 0x7fffffff, startedAt: Date.now() - 1000 }
+    const live = { pid: process.ppid, startedAt: Date.now() }
+    fs.mkdirSync(SETUP_LOCK_DIR, { recursive: true })
+    fs.writeFileSync(path.join(SETUP_LOCK_DIR, 'lock.json'), JSON.stringify(live))
+    try {
+      clearStaleSetupLock(stale)
+      assert.deepEqual(setupLockInfo(), live, 'the faster setup still holds it')
+      assert.equal(fs.existsSync(`${SETUP_LOCK_DIR}.reclaim`), false, 'and the reclaim is released')
+    } finally {
+      fs.rmSync(SETUP_LOCK_DIR, { recursive: true, force: true })
+    }
+  })
+
+  it('waits while another setup is reclaiming', () => {
+    const stale = { pid: 0x7fffffff, startedAt: Date.now() }
+    fs.mkdirSync(SETUP_LOCK_DIR, { recursive: true })
+    fs.writeFileSync(path.join(SETUP_LOCK_DIR, 'lock.json'), JSON.stringify(stale))
+    fs.mkdirSync(`${SETUP_LOCK_DIR}.reclaim`)
+    try {
+      clearStaleSetupLock(stale)
+      assert.equal(fs.existsSync(SETUP_LOCK_DIR), true, 'the other reclaimer decides')
+    } finally {
+      fs.rmSync(SETUP_LOCK_DIR, { recursive: true, force: true })
+      fs.rmSync(`${SETUP_LOCK_DIR}.reclaim`, { recursive: true, force: true })
+    }
   })
 
   it('stops listening for exit once released', () => {

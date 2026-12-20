@@ -15,9 +15,12 @@ const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const HELPERS = path.join(REPO, 'drupal', '.devtools', 'helpers.php')
 const hasPhp = spawnSync('php', ['-v']).status === 0
 
+/** A PHP single-quoted string literal: nothing in it is interpolated. */
+const phpString = (value) => `'${value.replace(/[\\']/g, '\\$&')}'`
+
 /** Evaluate PHP with the helpers loaded, from `cwd`, and return its output. */
 function php(code, { cwd, env = {} }) {
-  const result = spawnSync('php', ['-r', `require ${JSON.stringify(HELPERS)}; ${code}`], {
+  const result = spawnSync('php', ['-r', `require ${phpString(HELPERS)}; ${code}`], {
     cwd,
     encoding: 'utf8',
     env: { ...process.env, DB_FILE: '', ...env },
@@ -99,9 +102,9 @@ describe(
       const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'druxt-settings-'))
       const file = path.join(dir, 'settings.local.php')
       return php(
-        `file_put_contents(${JSON.stringify(file)}, \\QuickstartTomeDevTools\\settings_local_php('/srv/site.sqlite', 'salt'));
+        `file_put_contents(${phpString(file)}, \\QuickstartTomeDevTools\\settings_local_php('/srv/site.sqlite', 'salt'));
        $databases = []; $settings = [];
-       include ${JSON.stringify(file)};
+       include ${phpString(file)};
        echo $databases['default']['default']['driver'] ?? 'none';`,
         { cwd: dir, env }
       )
@@ -182,8 +185,9 @@ describe('the Makefile', { skip: !hasPhp && 'no PHP on PATH' }, () => {
 })
 
 describe('content left by a login', { skip: !hasPhp && 'no PHP on PATH' }, () => {
+  // `$site` in the path: PHP must get it as a literal, not a variable.
   const content = (files, index) => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'druxt-content-'))
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'druxt-content-$site-'))
     fs.mkdirSync(path.join(dir, 'meta'))
     for (const name of files) fs.writeFileSync(path.join(dir, `${name}.json`), '{}')
     fs.writeFileSync(path.join(dir, 'meta', 'index.json'), JSON.stringify(index, null, 4))
@@ -191,7 +195,7 @@ describe('content left by a login', { skip: !hasPhp && 'no PHP on PATH' }, () =>
   }
   const remove = (dir) =>
     php(
-      `echo implode(",", \\QuickstartTomeDevTools\\remove_content_of_types(${JSON.stringify(dir)}, ["oauth2_token"]));`,
+      `echo implode(",", \\QuickstartTomeDevTools\\remove_content_of_types(${phpString(dir)}, ["oauth2_token"]));`,
       { cwd: dir }
     )
 
@@ -220,6 +224,37 @@ describe('content left by a login', { skip: !hasPhp && 'no PHP on PATH' }, () =>
     })
   })
 
+  it(
+    'stops when it cannot delete a token',
+    { skip: process.getuid?.() === 0 && 'root ignores permissions' },
+    () => {
+      const token = 'oauth2_token.b0c1e3a4-5d6f-4a7b-8c9d-0e1f2a3b4c5d'
+      const dir = content([token], { [token]: [] })
+      fs.chmodSync(dir, 0o555)
+      try {
+        const result = spawnSync(
+          'php',
+          [
+            '-r',
+            `require ${phpString(HELPERS)}; \\QuickstartTomeDevTools\\remove_content_of_types(${phpString(dir)}, ["oauth2_token"]);`,
+          ],
+          { encoding: 'utf8' }
+        )
+        assert.notEqual(result.status, 0)
+        assert.match(result.stdout + result.stderr, /Could not delete/)
+        assert.ok(fs.existsSync(path.join(dir, 'meta', 'index.json')))
+        assert.deepEqual(
+          JSON.parse(fs.readFileSync(path.join(dir, 'meta', 'index.json'), 'utf8')),
+          {
+            [token]: [],
+          }
+        )
+      } finally {
+        fs.chmodSync(dir, 0o755)
+      }
+    }
+  )
+
   it('leaves the index file untouched when there is nothing to remove', () => {
     const user = 'user.4d08e2e3-cf43-4cc3-aeee-4bde624a2442'
     const dir = content([user], { [user]: [] })
@@ -242,7 +277,7 @@ describe('a failing drush command', { skip: !hasPhp && 'no PHP on PATH' }, () =>
     fs.chmodSync(drush, 0o755)
     const result = spawnSync(
       'php',
-      ['-r', `require ${JSON.stringify(HELPERS)}; \\QuickstartTomeDevTools\\drush('tome:import');`],
+      ['-r', `require ${phpString(HELPERS)}; \\QuickstartTomeDevTools\\drush('tome:import');`],
       {
         cwd: dir,
         encoding: 'utf8',

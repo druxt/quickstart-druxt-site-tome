@@ -638,7 +638,9 @@ function remove_content_of_types(string $content_dir, array $types): array {
   foreach (glob($content_dir . '/*.{json,yml}', GLOB_BRACE) ?: [] as $file) {
     $name = preg_replace('/\.(json|yml)$/', '', basename($file));
     if ($matches($name)) {
-      unlink($file);
+      if (!@unlink($file)) {
+        FAIL('Could not delete %s. Delete it by hand, then run this again.', $file);
+      }
       $removed[] = $name;
     }
   }
@@ -663,7 +665,9 @@ function remove_content_of_types(string $content_dir, array $types): array {
       }
       if ($changed) {
         // The same encoding Tome writes, so the file only changes where it must.
-        file_put_contents($index_file, json_encode($index, JSON_PRETTY_PRINT));
+        if (@file_put_contents($index_file, json_encode($index, JSON_PRETTY_PRINT)) === FALSE) {
+          FAIL('Could not update %s.', $index_file);
+        }
       }
     }
   }

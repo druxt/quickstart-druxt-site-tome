@@ -68,8 +68,10 @@ login:
 # DDEV uses `delete` and Lando uses `destroy` for what our `reset` does.
 delete destroy: reset
 
-# The root reset resolves DB_FILE the same way and holds setup's lock.
+# The root reset resolves DB_FILE the same way and holds setup's lock, so
+# this needs Node, as the rest of the starter kit does.
 reset:
+	@command -v node >/dev/null 2>&1 || { echo "make reset needs Node: it runs ../scripts/reset.mjs, which holds the setup lock." >&2; exit 1; }
 	node ../scripts/reset.mjs
 
 .DEFAULT_GOAL := build

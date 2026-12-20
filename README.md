@@ -166,8 +166,10 @@ refuses that too. To use one, set `OAUTH_CALLBACK` in `.env` to
 `http://localhost:<port>/callback` and re-run `npm run provision`.
 Provisioning deletes the SQLite database and installs the site again
 from the committed config and Tome content, so anything that exists only
-in the database is lost. Export it first with
-`npm run drush -- tome:export`.
+in the database is lost. `npm run drush -- tome:export` keeps the current
+version of your content, but not its revision history; to keep
+everything, copy the database first (`drupal/.data/site.sqlite` unless
+`DB_FILE` says otherwise).
 
 #### Login fails with invalid_client in a dev container
 
