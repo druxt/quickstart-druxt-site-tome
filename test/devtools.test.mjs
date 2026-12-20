@@ -180,3 +180,78 @@ describe('the Makefile', { skip: !hasPhp && 'no PHP on PATH' }, () => {
     fs.rmSync(root, { recursive: true, force: true })
   })
 })
+
+describe('content left by a login', { skip: !hasPhp && 'no PHP on PATH' }, () => {
+  const content = (files, index) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'druxt-content-'))
+    fs.mkdirSync(path.join(dir, 'meta'))
+    for (const name of files) fs.writeFileSync(path.join(dir, `${name}.json`), '{}')
+    fs.writeFileSync(path.join(dir, 'meta', 'index.json'), JSON.stringify(index, null, 4))
+    return dir
+  }
+  const remove = (dir) =>
+    php(
+      `echo implode(",", \\QuickstartTomeDevTools\\remove_content_of_types(${JSON.stringify(dir)}, ["oauth2_token"]));`,
+      { cwd: dir }
+    )
+
+  it('removes OAuth tokens and their index entries, and keeps the rest', () => {
+    // Tome writes every saved content entity to drupal/content, so a login
+    // through the frontend leaves its tokens there, and the next import fails
+    // on them.
+    const token = 'oauth2_token.25fb96dd-a4b4-4f45-9c04-3351da00c8ff'
+    const user = 'user.16d6e40f-7f39-4bf0-a814-efc07b0ab006'
+    const dir = content([token, user], { [user]: [], [token]: [user] })
+    assert.equal(remove(dir), token)
+    assert.ok(!fs.existsSync(path.join(dir, `${token}.json`)))
+    assert.ok(fs.existsSync(path.join(dir, `${user}.json`)))
+    assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, 'meta', 'index.json'), 'utf8')), {
+      [user]: [],
+    })
+  })
+
+  it('drops a removed token from the dependencies of what stays', () => {
+    const token = 'oauth2_token.80bc299b-0854-426c-a275-69ca38f7c759'
+    const node = 'node.1f0c7a52-3e64-4f8e-9d7b-0a4b2c1d5e6f'
+    const dir = content([token, node], { [token]: [], [node]: [token] })
+    remove(dir)
+    assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, 'meta', 'index.json'), 'utf8')), {
+      [node]: [],
+    })
+  })
+
+  it('leaves the index file untouched when there is nothing to remove', () => {
+    const user = 'user.4d08e2e3-cf43-4cc3-aeee-4bde624a2442'
+    const dir = content([user], { [user]: [] })
+    const index = path.join(dir, 'meta', 'index.json')
+    fs.writeFileSync(index, '{\n    "user.4d08e2e3-cf43-4cc3-aeee-4bde624a2442": []\n}')
+    const before = fs.readFileSync(index, 'utf8')
+    assert.equal(remove(dir), '')
+    assert.equal(fs.readFileSync(index, 'utf8'), before)
+  })
+})
+
+describe('a failing drush command', { skip: !hasPhp && 'no PHP on PATH' }, () => {
+  it('prints what drush printed before the failure message', () => {
+    // Provision captures drush's output, so without this a failed import
+    // says only that it failed.
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'druxt-drush-'))
+    fs.mkdirSync(path.join(dir, 'vendor', 'bin'), { recursive: true })
+    const drush = path.join(dir, 'vendor', 'bin', 'drush')
+    fs.writeFileSync(drush, '#!/bin/sh\necho "Unable to import oauth2_token.1"\nexit 1\n')
+    fs.chmodSync(drush, 0o755)
+    const result = spawnSync(
+      'php',
+      ['-r', `require ${JSON.stringify(HELPERS)}; \\QuickstartTomeDevTools\\drush('tome:import');`],
+      {
+        cwd: dir,
+        encoding: 'utf8',
+      }
+    )
+    assert.equal(result.status, 1)
+    assert.match(
+      result.stdout,
+      /Unable to import oauth2_token\.1[\s\S]*\[FAIL\] Drush command failed/
+    )
+  })
+})

@@ -581,6 +581,11 @@ function drush(string $command, mixed $args = NULL, ?int &$exit_code = NULL): st
   $output = ob_get_clean();
 
   if (!$exit_code_provided && $exit_code !== 0) {
+    // The output was captured for the caller; without it here, a failure
+    // says only that the command failed.
+    if ($output) {
+      echo $output;
+    }
     FAIL('Drush command failed: %s', $command);
   }
 
@@ -607,3 +612,61 @@ if (!function_exists('QuickstartTomeDevTools\quit') && !class_exists('PHPUnit\\F
 
 }
 // @codeCoverageIgnoreEnd
+
+/**
+ * Remove exported content entities of the given types.
+ *
+ * Tome writes every saved content entity to the content directory, so a
+ * login through the frontend leaves its OAuth tokens there, and the next
+ * tome:import fails on them. settings.php stops new ones being written;
+ * this clears any already on disk.
+ *
+ * @param string $content_dir
+ *   The Tome content directory.
+ * @param string[] $types
+ *   The entity type IDs to remove.
+ *
+ * @return string[]
+ *   The content names removed.
+ */
+function remove_content_of_types(string $content_dir, array $types): array {
+  $matches = static function (string $name) use ($types): bool {
+    return in_array(explode('.', $name, 2)[0], $types, TRUE);
+  };
+
+  $removed = [];
+  foreach (glob($content_dir . '/*.{json,yml}', GLOB_BRACE) ?: [] as $file) {
+    $name = preg_replace('/\.(json|yml)$/', '', basename($file));
+    if ($matches($name)) {
+      unlink($file);
+      $removed[] = $name;
+    }
+  }
+
+  $index_file = $content_dir . '/meta/index.json';
+  if (is_file($index_file)) {
+    $index = json_decode((string) file_get_contents($index_file), TRUE);
+    if (is_array($index)) {
+      $changed = FALSE;
+      foreach (array_keys($index) as $name) {
+        if ($matches((string) $name)) {
+          unset($index[$name]);
+          $removed[] = (string) $name;
+          $changed = TRUE;
+          continue;
+        }
+        $dependencies = array_values(array_filter($index[$name], static fn ($dependency) => !$matches((string) $dependency)));
+        if ($dependencies !== $index[$name]) {
+          $index[$name] = $dependencies;
+          $changed = TRUE;
+        }
+      }
+      if ($changed) {
+        // The same encoding Tome writes, so the file only changes where it must.
+        file_put_contents($index_file, json_encode($index, JSON_PRETTY_PRINT));
+      }
+    }
+  }
+
+  return array_values(array_unique($removed));
+}

@@ -1,12 +1,22 @@
 {
-    "_hash": "3ff372b134b9fad4edb9e615a6ec642eed352f5f87a2135580c7e4e4166e92a3",
+    "_hash": "2d14e4be04105ef90659b2931b3b200f6133c5a590bf59d5193eb86efee9f073",
     "patches": {
         "drupal/tome": [
             {
                 "package": "drupal/tome",
-                "description": "Fix subprocess commands built with a joined string, not an argv array",
-                "url": "patches/tome-process-array-not-string.patch",
-                "sha256": "4cb12b1048c90d4e7a24b62fe589c6a94c82007c95478c613132030af9e7d867",
+                "description": "Pass the executable to Process as separate argv tokens (#3334879)",
+                "url": "https://git.drupalcode.org/project/tome/-/merge_requests/59.diff",
+                "sha256": "20191eeb6c89c2a4f3779318cb29ba18b60d320d9f8fd38fb14379f89501b4b0",
+                "depth": 1,
+                "extra": {
+                    "provenance": "root"
+                }
+            },
+            {
+                "package": "drupal/tome",
+                "description": "Let sites exclude entity types from Tome Sync with a setting (#3630221)",
+                "url": "https://git.drupalcode.org/project/tome/-/merge_requests/58.diff",
+                "sha256": "05c4d50c0b0715ae7f817ea7c88dd38bd4c72685e7e98ad3f2ae8fb0b0a42835",
                 "depth": 1,
                 "extra": {
                     "provenance": "root"

@@ -264,6 +264,14 @@ $databases = [];
 $settings['config_sync_directory'] = '../config';
 
 /**
+ * Entity types Tome never writes to the content directory.
+ *
+ * Simple OAuth saves a token entity for every login. Exported, they would
+ * break the next tome:import. Read by a patch to Tome (see composer.json).
+ */
+$settings['tome_sync_excluded_entity_types'] = ['oauth2_token'];
+
+/**
  * Settings:
  *
  * $settings contains environment-specific configuration, such as the files

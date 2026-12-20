@@ -112,7 +112,8 @@
         },
         "patches": {
             "drupal/tome": {
-                "Fix subprocess commands built with a joined string, not an argv array": "patches/tome-process-array-not-string.patch"
+                "Pass the executable to Process as separate argv tokens (#3334879)": "https://git.drupalcode.org/project/tome/-/merge_requests/59.diff",
+                "Let sites exclude entity types from Tome Sync with a setting (#3630221)": "https://git.drupalcode.org/project/tome/-/merge_requests/58.diff"
             }
         }
     }

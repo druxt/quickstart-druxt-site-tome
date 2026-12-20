@@ -80,6 +80,14 @@ minor is for.
   and `access druxt resources`; without them Simple OAuth refused the
   consent form for every account, and a signed-in user lost the access the
   anonymous role grants.
+- Logging in no longer breaks the next `npm run setup`. Tome wrote each
+  login's OAuth tokens to `drupal/content/`, and the next import failed
+  on them, since they point at a consumer that provisioning recreates.
+  A patch to Tome adds a `tome_sync_excluded_entity_types` setting,
+  `settings.php` excludes `oauth2_token`, and provisioning removes any
+  tokens already there.
+- A failed drush step in provisioning prints drush's own output, not
+  only the command that failed.
 - Login now changes what the site shows. JSON:API was not proxied through
   Nuxt, so the client was handed the backend's absolute URL and its
   requests went cross-origin, carrying none of the app's own headers -

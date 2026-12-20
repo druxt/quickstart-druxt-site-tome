@@ -62,6 +62,11 @@ drush('site-install --existing-config');
 PASS('Site installed from committed config.');
 
 TASK('Importing Tome-tracked content and files.');
+// Tokens from an earlier login, written before settings.php kept them out.
+$removed = remove_content_of_types(getcwd() . '/content', ['oauth2_token']);
+if ($removed !== []) {
+  INFO('Removed %d OAuth token(s) left in content/ by an earlier login.', count($removed));
+}
 drush('tome:import');
 PASS('Content and files imported.');
 
