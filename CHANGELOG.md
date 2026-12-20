@@ -15,6 +15,19 @@ While it does, the usual 0.x reading applies:
 - **Patch** - fixes and dependency updates that leave the documented
   setup alone.
 
+## Unreleased
+
+### Changed
+
+- Druxt 0.25: `druxt` `^0.25.2`, `druxt-site` `^0.15.2` and `druxt-auth`
+  `^0.5.1`, with `axios` `^0.35.0`, the lowest version druxt 0.25.2 accepts.
+  The Druxt server cache stays off (`druxt.cache: false`).
+
+### Bug fixes
+
+- The Olivero wrapper renders the social region, so the RSS block shows
+  again, and renders the page itself when DruxtSite has no block regions.
+
 ## 0.3.0 (2026-08-21)
 
 A full modernization: Drupal 11, a local backend that needs no Docker,

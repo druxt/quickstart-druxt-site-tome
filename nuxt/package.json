@@ -28,11 +28,12 @@
     }
   },
   "dependencies": {
+    "axios": "^0.35.0",
     "core-js": "3.25.0",
     "dotenv": "^16.0.2",
-    "druxt": "^0.25.0",
+    "druxt": "^0.25.2",
     "druxt-auth": "^0.5.1",
-    "druxt-site": "^0.15.0",
+    "druxt-site": "^0.15.2",
     "nuxt": "2.15.8",
     "vue-server-renderer": "^2.7.14",
     "vue-template-compiler": "^2.7.14"

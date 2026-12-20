@@ -15,7 +15,7 @@ This repository includes:
 ## Quickstart
 
 ```bash
-npx giget@1 gh:druxt/quickstart-druxt-site-tome#develop my-druxt-site --install
+npx giget@1 gh:druxt/quickstart-druxt-site-tome#0.x my-druxt-site --install
 cd my-druxt-site
 npm run dev
 ```
@@ -299,4 +299,4 @@ mise exec node@22 -- npm run test:scripts
 
 ## License
 
-[MIT](https://github.com/druxt/druxt.js/blob/develop/LICENSE)
+[MIT](https://github.com/druxt/druxt.js/blob/0.x/LICENSE)

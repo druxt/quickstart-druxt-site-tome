@@ -46,8 +46,8 @@
       <div v-if="$scopedSlots.content_below" class="region region--content-below">
         <slot name="content_below" />
       </div>
-      <div v-if="$scopedSlots.social_bar" class="region region--social-bar">
-        <slot name="social_bar" />
+      <div v-if="$scopedSlots.social" class="region region--social">
+        <slot name="social" />
       </div>
     </main>
     <footer>
@@ -62,7 +62,7 @@
 </template>
 
 <script>
-// @TODO - https://github.com/druxt/druxt.js/issues/545 
+// @TODO - https://github.com/druxt/druxt.js/issues/545
 // import { DruxtSiteMixin } from 'druxt-site'
 export default {
   // mixins: [DruxtSiteMixin]
@@ -92,7 +92,7 @@ export default {
      *
      * @type {string[]},
      */
-     regions: {
+    regions: {
       type: Array,
       default: () => ([])
     },
