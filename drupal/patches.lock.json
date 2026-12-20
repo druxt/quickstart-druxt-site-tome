@@ -5,7 +5,7 @@
             {
                 "package": "drupal/tome",
                 "description": "Pass the executable to Process as separate argv tokens (#3334879)",
-                "url": "https://git.drupalcode.org/project/tome/-/merge_requests/59.diff",
+                "url": "https://git.drupalcode.org/issue/tome-3334879/-/commit/55cd491e04008cd248a5538b59e830b63018feb2.diff",
                 "sha256": "20191eeb6c89c2a4f3779318cb29ba18b60d320d9f8fd38fb14379f89501b4b0",
                 "depth": 1,
                 "extra": {
@@ -15,7 +15,7 @@
             {
                 "package": "drupal/tome",
                 "description": "Let sites exclude entity types from Tome Sync with a setting (#3630221)",
-                "url": "https://git.drupalcode.org/project/tome/-/merge_requests/58.diff",
+                "url": "https://git.drupalcode.org/issue/tome-3630221/-/commit/74a326ad4a039a532bc7cfd11443fe39b14c804c.diff",
                 "sha256": "05c4d50c0b0715ae7f817ea7c88dd38bd4c72685e7e98ad3f2ae8fb0b0a42835",
                 "depth": 1,
                 "extra": {
