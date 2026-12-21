@@ -38,7 +38,7 @@
     "vue-template-compiler": "^2.7.14"
   },
   "devDependencies": {
-    "@babel/eslint-parser": "^7.19.1",
+    "@babel/eslint-parser": "^8.1.8",
     "@nuxtjs/eslint-config": "^11.0.0",
     "@nuxtjs/eslint-module": "^3.1.0",
     "@nuxtjs/storybook": "^4.2.0",
