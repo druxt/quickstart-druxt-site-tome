@@ -36,6 +36,12 @@ While it does, the usual 0.x reading applies:
 - The Olivero wrapper renders the social region, so the RSS block shows
   again, and renders the page itself when DruxtSite has no block regions.
 
+### Security
+
+- JSON:API Resources 1.10.0 for SA-CONTRIB-2026-0417, a critical information
+  disclosure, with composer/installers 2.4.0 and vlucas/phpdotenv 5.8.1 for
+  their own advisories.
+
 ## 0.3.0 (2026-08-21)
 
 A full modernization: Drupal 11, a local backend that needs no Docker,
