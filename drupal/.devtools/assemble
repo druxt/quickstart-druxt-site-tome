@@ -26,7 +26,13 @@ PASS('Tools are valid.');
 
 TASK('Installing Composer dependencies.');
 putenv('COMPOSER_MEMORY_LIMIT=-1');
-passthru_with_retries('composer install --no-interaction --no-progress');
+// Composer patches a package only when it installs it, so a retry after a
+// failure during patching would find Tome installed and leave it unpatched.
+// Each retry starts from an empty vendor/, which reinstalls from the cache.
+passthru_with_retries(
+  'composer install --no-interaction --no-progress',
+  before_retry: static fn() => passthru('rm -rf vendor'),
+);
 PASS('Dependencies installed.');
 
 echo PHP_EOL;

@@ -158,9 +158,9 @@ jobs:
 
       - name: Validate and install Composer dependencies
         working-directory: drupal
-        # Retried because the Tome patches come from git.drupalcode.org,
-        # which answers 429 when the runners' shared IPs pass its limit of
-        # 360 unauthenticated requests a minute.
+        # Retried for registry hiccups. Composer patches a package only when
+        # it installs it, so each retry starts from an empty vendor/: a
+        # retry over a failed patch would otherwise pass with Tome unpatched.
         run: |
           composer validate --strict
           for attempt in 1 2 3; do
@@ -168,6 +168,7 @@ jobs:
             if [ "$attempt" -lt 3 ]; then
               echo "::warning::composer install failed (attempt $attempt of 3), retrying in 30 seconds"
               sleep 30
+              rm -rf vendor
             fi
           done
           exit 1

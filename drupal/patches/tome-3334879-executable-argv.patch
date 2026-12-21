@@ -1,0 +1,247 @@
+diff --git a/modules/tome_base/src/CommandBase.php b/modules/tome_base/src/CommandBase.php
+index 6b107f9dec5b3172300d4a880dade973022b3996..fe44589f5c28878b28857dce0018988e75640e7a 100644
+--- a/modules/tome_base/src/CommandBase.php
++++ b/modules/tome_base/src/CommandBase.php
+@@ -25,9 +25,9 @@ class CommandBase extends Command {
+   protected $io;
+ 
+   /**
+-   * The current executable path.
++   * The current executable and its arguments.
+    *
+-   * @var string
++   * @var string[]
+    */
+   protected $executable;
+ 
+diff --git a/modules/tome_base/src/ExecutableFinderTrait.php b/modules/tome_base/src/ExecutableFinderTrait.php
+index fc0e91f5dff80d7c1b16978ed1bc9e61233bcf5b..146bea88a3f86440a0313235474980e75ac72f2e 100644
+--- a/modules/tome_base/src/ExecutableFinderTrait.php
++++ b/modules/tome_base/src/ExecutableFinderTrait.php
+@@ -12,13 +12,14 @@ use Symfony\Component\Console\Input\InputInterface;
+ trait ExecutableFinderTrait {
+ 
+   /**
+-   * Finds an executable string for the current process.
++   * Finds the executable arguments for the current process.
+    *
+    * @param \Symfony\Component\Console\Input\InputInterface $input
+    *   The command input.
+    *
+-   * @return string
+-   *   An executable string, i.e. "drush @foo.bar" or "./vendor/bin/drupal".
++   * @return string[]
++   *   An array of executable arguments, i.e. ["drush", "@foo.bar"] or
++   *   ["./vendor/bin/drupal"].
+    */
+   protected function findExecutable(InputInterface $input) {
+     $args = [];
+@@ -33,7 +34,7 @@ trait ExecutableFinderTrait {
+     if (isset($_SERVER['PWD']) && !is_file($args[0]) && is_file($_SERVER['PWD'] . '/' . $args[0])) {
+       $args[0] = $_SERVER['PWD'] . '/' . $args[0];
+     }
+-    return implode(' ', $args);
++    return $args;
+   }
+ 
+ }
+diff --git a/modules/tome_base/src/ProcessTrait.php b/modules/tome_base/src/ProcessTrait.php
+index 6b3d96f3e192c9edc1e2a92b87583b9c925d1bd9..9d2cf6b7ee9e5a91647ce5bd5fed211361ea63af 100644
+--- a/modules/tome_base/src/ProcessTrait.php
++++ b/modules/tome_base/src/ProcessTrait.php
+@@ -95,7 +95,7 @@ trait ProcessTrait {
+     $successful = $process->isSuccessful();
+     $errors = [];
+     if (!$successful) {
+-      $errors[] = "Error when running \"{$command}\"";
++      $errors[] = "Error when running \"{$process->getCommandLine()}\"";
+       if ($error_output = $process->getErrorOutput()) {
+         $errors[] = $error_output;
+       }
+diff --git a/modules/tome_base/tests/src/Unit/ExecutableFinderTraitTest.php b/modules/tome_base/tests/src/Unit/ExecutableFinderTraitTest.php
+index 8342e7923023d9be179ea8ae18f63a0096c55aae..dc064de3b90df5f5a932d7271d565e0afc2e2ce5 100644
+--- a/modules/tome_base/tests/src/Unit/ExecutableFinderTraitTest.php
++++ b/modules/tome_base/tests/src/Unit/ExecutableFinderTraitTest.php
+@@ -38,17 +38,27 @@ class ExecutableFinderTraitTest extends UnitTestCase {
+    * @return array
+    *   A data array.
+    */
+-  public function dataProvider() {
++  public static function dataProvider() {
+     return [
+       [
+         'tome:static',
+         explode(' ', 'php command.php tome:static foo'),
+-        'php command.php',
++        ['php', 'command.php'],
+       ],
+       [
+         'tome:static',
+         explode(' ', 'php command.php --backend --option tome:static foo'),
+-        'php command.php --option',
++        ['php', 'command.php', '--option'],
++      ],
++      [
++        'tome:import',
++        explode(' ', 'drush -l example.com -y tome:import'),
++        ['drush', '-l', 'example.com', '-y'],
++      ],
++      [
++        'tome:export',
++        explode(' ', 'drush @site.prod tome:export'),
++        ['drush', '@site.prod'],
+       ],
+     ];
+   }
+diff --git a/modules/tome_base/tests/src/Unit/ProcessTraitTest.php b/modules/tome_base/tests/src/Unit/ProcessTraitTest.php
+new file mode 100644
+index 0000000000000000000000000000000000000000..37075958d3d3ce606417210c97fb4ae8aa734330
+--- /dev/null
++++ b/modules/tome_base/tests/src/Unit/ProcessTraitTest.php
+@@ -0,0 +1,35 @@
++<?php
++
++namespace Drupal\Tests\tome_base\Unit;
++
++use Drupal\Tests\UnitTestCase;
++use Drupal\tome_base\ProcessTrait;
++use Prophecy\Argument;
++use Prophecy\PhpUnit\ProphecyTrait;
++use Symfony\Component\Console\Style\StyleInterface;
++
++/**
++ * @coversDefaultClass \Drupal\tome_base\ProcessTrait
++ * @group tome_base
++ */
++class ProcessTraitTest extends UnitTestCase {
++
++  use ProphecyTrait;
++
++  /**
++   * @covers \Drupal\tome_base\ProcessTrait::runCommand
++   */
++  public function testRunCommandError() {
++    $io = $this->prophesize(StyleInterface::class);
++    $io->error(Argument::containingString("Error when running \"'" . PHP_BINARY . "' '-r' 'exit(1);'\""))->shouldBeCalled();
++    $mock = $this->getMockForTrait(ProcessTrait::class);
++    $mock->method('io')->willReturn($io->reveal());
++    $reflection = new \ReflectionMethod(
++      get_class($mock),
++      'runCommand'
++    );
++    $reflection->setAccessible(TRUE);
++    $this->assertFalse($reflection->invoke($mock, [PHP_BINARY, '-r', 'exit(1);']));
++  }
++
++}
+diff --git a/modules/tome_static/src/Commands/StaticCommand.php b/modules/tome_static/src/Commands/StaticCommand.php
+index 56d963b5607c3ffdeebdf6c7854f0d0b1ece1b06..824c36e51f29279f4b902e7b22991b3c2eb64920 100644
+--- a/modules/tome_static/src/Commands/StaticCommand.php
++++ b/modules/tome_static/src/Commands/StaticCommand.php
+@@ -129,7 +129,7 @@ class StaticCommand extends CommandBase {
+     $this->state->set(StaticGeneratorInterface::STATE_KEY_BUILDING, FALSE);
+ 
+     if ($options['run-server']) {
+-      $this->runCommand([$this->executable, 'tome:preview', '--port=' . $options['port']], NULL, NULL);
++      $this->runCommand([...$this->executable, 'tome:preview', '--port=' . $options['port']], NULL, NULL);
+     }
+ 
+     return 0;
+@@ -168,7 +168,7 @@ class StaticCommand extends CommandBase {
+     $commands = [];
+     $chunks = array_chunk($paths, $path_count);
+     foreach ($chunks as $chunk) {
+-      $command = [$this->executable, 'tome:static-export-path', implode(',', $chunk), '--return-json', '--process-count=' . $process_count, '--uri=' . $uri];
++      $command = [...$this->executable, 'tome:static-export-path', implode(',', $chunk), '--return-json', '--process-count=' . $process_count, '--uri=' . $uri];
+       $commands[] = $command;
+     }
+ 
+diff --git a/modules/tome_sync/src/Commands/ExportCommand.php b/modules/tome_sync/src/Commands/ExportCommand.php
+index 8963c56fd5a9edefed54b118485d0fab4b5b08e8..c686e8afe79b22c3b23c3545517bb00394fa1242 100644
+--- a/modules/tome_sync/src/Commands/ExportCommand.php
++++ b/modules/tome_sync/src/Commands/ExportCommand.php
+@@ -92,7 +92,7 @@ class ExportCommand extends CommandBase {
+     if (!$options['yes'] && !$this->io()->confirm('The files in your export directory will be deleted and replaced.', FALSE)) {
+       return 0;
+     }
+-    if (!$this->runCommand([$this->executable, 'config:export', '-y'], NULL, NULL)) {
++    if (!$this->runCommand([...$this->executable, 'config:export', '-y'], NULL, NULL)) {
+       return 1;
+     }
+ 
+@@ -109,7 +109,7 @@ class ExportCommand extends CommandBase {
+       }
+     }
+     foreach (array_chunk($id_pairs, $options['entity-count']) as $chunk) {
+-      $commands[] = [$this->executable, 'tome:export-content', implode(',', $chunk)];
++      $commands[] = [...$this->executable, 'tome:export-content', implode(',', $chunk)];
+     }
+     $collected_errors = $this->runCommands($commands, $options['process-count'], 0);
+     if (!empty($collected_errors)) {
+diff --git a/modules/tome_sync/src/Commands/ImportCommand.php b/modules/tome_sync/src/Commands/ImportCommand.php
+index 2ac50253f34b0a36605a6628c2c9e0ff7d8ebc82..c939217312a24c76e56b7762702979882fcf65a9 100644
+--- a/modules/tome_sync/src/Commands/ImportCommand.php
++++ b/modules/tome_sync/src/Commands/ImportCommand.php
+@@ -111,7 +111,7 @@ class ImportCommand extends CommandBase {
+     }
+ 
+     $this->prepareConfigForImport();
+-    if (!$this->runCommand([$this->executable, 'config:import', '-y'], NULL, NULL)) {
++    if (!$this->runCommand([...$this->executable, 'config:import', '-y'], NULL, NULL)) {
+       return 1;
+     }
+ 
+@@ -122,11 +122,11 @@ class ImportCommand extends CommandBase {
+ 
+     $this->importer->importFiles();
+ 
+-    if (!$this->runCommand([$this->executable, 'cache:rebuild', '-y'], NULL, NULL)) {
++    if (!$this->runCommand([...$this->executable, 'cache:rebuild', '-y'], NULL, NULL)) {
+       return 1;
+     }
+ 
+-    if (!$this->runCommand([$this->executable, 'tome:import-complete'])) {
++    if (!$this->runCommand([...$this->executable, 'tome:import-complete'])) {
+       return 1;
+     }
+ 
+@@ -171,7 +171,7 @@ class ImportCommand extends CommandBase {
+       }
+       $commands = [];
+       foreach (array_chunk($chunk, $entity_count) as $names) {
+-        $commands[] = [$this->executable, 'tome:import-content', implode(',', $names)];
++        $commands[] = [...$this->executable, 'tome:import-content', implode(',', $names)];
+       }
+       $collected_errors = $this->runCommands($commands, $process_count, 0);
+       if (!empty($collected_errors)) {
+@@ -199,7 +199,7 @@ class ImportCommand extends CommandBase {
+   protected function deleteContent(array $names, $entity_count, $process_count) {
+     $commands = [];
+     foreach (array_chunk($names, $entity_count) as $names) {
+-      $commands[] = [$this->executable, 'tome:delete-content', implode(',', $names)];
++      $commands[] = [...$this->executable, 'tome:delete-content', implode(',', $names)];
+     }
+     $collected_errors = $this->runCommands($commands, $process_count, 0);
+     if (!empty($collected_errors)) {
+diff --git a/modules/tome_sync/src/Commands/ImportPartialCommand.php b/modules/tome_sync/src/Commands/ImportPartialCommand.php
+index e4c9522a037d1be86eae483b3a5e405bf6d9e344..6dfc4dcd991914741c0d02d41dbc1f9737f9ba4a 100644
+--- a/modules/tome_sync/src/Commands/ImportPartialCommand.php
++++ b/modules/tome_sync/src/Commands/ImportPartialCommand.php
+@@ -115,7 +115,7 @@ class ImportPartialCommand extends ImportCommand {
+     }
+ 
+     $this->prepareConfigForImport();
+-    if (!$this->runCommand([$this->executable, 'config:import', '--partial', '-y'], NULL, NULL)) {
++    if (!$this->runCommand([...$this->executable, 'config:import', '--partial', '-y'], NULL, NULL)) {
+       return 1;
+     }
+ 
+@@ -135,7 +135,7 @@ class ImportPartialCommand extends ImportCommand {
+ 
+     $this->importer->importFiles();
+ 
+-    if (!$this->runCommand([$this->executable, 'tome:import-complete'])) {
++    if (!$this->runCommand([...$this->executable, 'tome:import-complete'])) {
+       return 1;
+     }
+ 
