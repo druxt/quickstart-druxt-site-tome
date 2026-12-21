@@ -19,6 +19,10 @@ While it does, the usual 0.x reading applies:
 
 ### Changed
 
+- Drupal 11.5: `drupal/core-recommended` 11.5.1, up from 11.4.14, with the
+  config re-exported from 11.5. The site installs from the Minimal profile:
+  11.5's Standard profile has an install hook, and Drupal refuses to install a
+  profile with one from existing config.
 - Druxt 0.26: `druxt` `^0.26.0`, `druxt-site` `^0.16.0` and `druxt-auth`
   `^0.5.1`, with `axios` `^0.35.0`, the lowest version druxt accepts.
   In production the Nuxt server keeps the JSON:API index and menus for 60
