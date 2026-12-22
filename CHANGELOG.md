@@ -19,9 +19,12 @@ While it does, the usual 0.x reading applies:
 
 ### Changed
 
-- Druxt 0.25: `druxt` `^0.25.2`, `druxt-site` `^0.15.2` and `druxt-auth`
-  `^0.5.1`, with `axios` `^0.35.0`, the lowest version druxt 0.25.2 accepts.
-  The Druxt server cache stays off (`druxt.cache: false`).
+- Druxt 0.26: `druxt` `^0.26.0`, `druxt-site` `^0.16.0` and `druxt-auth`
+  `^0.5.1`, with `axios` `^0.35.0`, the lowest version druxt accepts.
+  The Druxt server cache stays off (`druxt.cache: false`). Druxt 0.26.0 has
+  breaking changes, none in a part this starterkit uses out of the box. See
+  the [release notes](https://github.com/druxt/druxt.js/releases/tag/druxt%400.26.0)
+  before upgrading a site built from an earlier version.
 
 ### Bug fixes
 
