@@ -227,6 +227,19 @@ Your environment contains a pre-installed, pre-configured and running instance o
 
 In a Development Container (VS Code, Codespaces, DevPod), forwarded ports are accessible via your editor's **Ports** panel, or Codespaces' own URL pattern for forwarded ports.
 
+### Caching
+
+`npm run start` serves a production build, which keeps the JSON:API index and menus for 60 seconds, the page cache max-age in `drupal/config`. The cache is off under `npm run dev`.
+
+A site installed before this setting keeps its old max-age of 0, which leaves the server cache empty. Set it once:
+
+```bash
+npm run drush -- config:set system.performance cache.page.max_age 60 -y
+npm run drush -- cache:rebuild
+```
+
+To clear the cache when content changes, set `DRUXT_CACHE_SECRET` in `.env` and have Drupal send `POST /_druxt/cache/clear` with the secret in an `X-Druxt-Secret` header. The [druxt README](https://github.com/druxt/druxt.js/tree/HEAD/packages/druxt#clearing-from-drupal-with-purge) shows the Purge setup.
+
 ## Services
 
 | Port   | Service                                                                               |

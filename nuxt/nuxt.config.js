@@ -84,10 +84,15 @@ export default {
     proxy: { api: true },
     // Set the default theme to render Site regions.
     site: { theme: 'olivero' },
-    // Druxt 0.25 caches the JSON:API index and menus on the server outside
-    // dev unless told otherwise. Kept off here, as before the upgrade:
-    // turning it on is a separate decision.
-    cache: false,
+    // Server cache; https://druxtjs.org/modules/druxt
+    // In production the server keeps the JSON:API index and menus for as long
+    // as Drupal's page cache max-age allows. It is off under `nuxt dev`, and
+    // `cache: false` turns it off everywhere.
+    cache: {
+      // Turns on `POST /_druxt/cache/clear`, for Drupal to call when content
+      // changes. Send the secret in an `X-Druxt-Secret` header.
+      secret: process.env.DRUXT_CACHE_SECRET
+    }
   },
 
   // Build Configuration: https://go.nuxtjs.dev/config-build
