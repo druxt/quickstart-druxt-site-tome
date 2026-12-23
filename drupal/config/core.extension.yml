@@ -39,6 +39,7 @@ module:
   path: 0
   path_alias: 0
   search: 0
+  search_user: 0
   serialization: 0
   shortcut: 0
   simple_oauth: 0
@@ -46,6 +47,7 @@ module:
   system: 0
   taxonomy: 0
   text: 0
+  text_with_summary: 0
   tome: 0
   tome_base: 0
   tome_static: 0
@@ -55,8 +57,8 @@ module:
   user: 0
   views_ui: 0
   views: 10
-  standard: 1000
+  minimal: 1000
 theme:
   olivero: 0
   claro: 0
-profile: standard
+profile: minimal

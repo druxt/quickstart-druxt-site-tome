@@ -80,3 +80,5 @@ xauth
 Olivero
 MAKEFLAGS
 MAKELEVEL
+phpdotenv
+vlucas
