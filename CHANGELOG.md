@@ -22,7 +22,8 @@ While it does, the usual 0.x reading applies:
 - Drupal 11.5: `drupal/core-recommended` 11.5.1, up from 11.4.14, with the
   config re-exported from 11.5. The site installs from the Minimal profile:
   11.5's Standard profile has an install hook, and Drupal refuses to install a
-  profile with one from existing config.
+  profile with one from existing config. The main menu's Home link, which came
+  from Standard, is now a menu link in `drupal/content`.
 - Druxt 0.26: `druxt` `^0.26.0`, `druxt-site` `^0.16.0` and `druxt-auth`
   `^0.5.1`, with `axios` `^0.35.0`, the lowest version druxt accepts.
   In production the Nuxt server keeps the JSON:API index and menus for 60
@@ -39,8 +40,8 @@ While it does, the usual 0.x reading applies:
 ### Security
 
 - JSON:API Resources 1.10.0 for SA-CONTRIB-2026-0417, a critical information
-  disclosure, with composer/installers 2.4.0 and vlucas/phpdotenv 5.8.1 for
-  their own advisories.
+  disclosure, with Twig 3.32.1, composer/installers 2.4.0 and vlucas/phpdotenv
+  5.8.1 for their own advisories.
 
 ## 0.3.0 (2026-08-21)
 
