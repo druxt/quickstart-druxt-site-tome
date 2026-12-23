@@ -15,7 +15,7 @@ This repository includes:
 ## Quickstart
 
 ```bash
-npx giget@1 gh:druxt/quickstart-druxt-site-tome#develop my-druxt-site --install
+npx giget@1 gh:druxt/quickstart-druxt-site-tome#0.x my-druxt-site --install
 cd my-druxt-site
 npm run dev
 ```
@@ -227,6 +227,19 @@ Your environment contains a pre-installed, pre-configured and running instance o
 
 In a Development Container (VS Code, Codespaces, DevPod), forwarded ports are accessible via your editor's **Ports** panel, or Codespaces' own URL pattern for forwarded ports.
 
+### Caching
+
+`npm run start` serves a production build, which keeps the JSON:API index and menus for 60 seconds, the page cache max-age in `drupal/config`. The cache is off under `npm run dev`.
+
+A site installed before this setting keeps its old max-age of 0, which leaves the server cache empty. Set it once:
+
+```bash
+npm run drush -- config:set system.performance cache.page.max_age 60 -y
+npm run drush -- cache:rebuild
+```
+
+To clear the cache when content changes, set `DRUXT_CACHE_SECRET` in `.env` and have Drupal send `POST /_druxt/cache/clear` with the secret in an `X-Druxt-Secret` header. The [caching guide](https://druxtjs.org/how-to/caching#clear-on-save-with-purge) shows the Purge setup.
+
 ## Services
 
 | Port   | Service                                                                               |
@@ -299,4 +312,4 @@ mise exec node@22 -- npm run test:scripts
 
 ## License
 
-[MIT](https://github.com/druxt/druxt.js/blob/develop/LICENSE)
+[MIT](https://github.com/druxt/druxt.js/blob/0.x/LICENSE)

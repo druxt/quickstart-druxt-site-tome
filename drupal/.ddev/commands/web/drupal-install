@@ -28,9 +28,10 @@ else
 fi
 DRUPAL_ROOT="$PROJECT_ROOT/web"
 
-# Install composer dependencies. Retried because the Tome patches come
-# from git.drupalcode.org, which answers 429 when a shared IP passes its
-# limit of 360 unauthenticated requests a minute.
+# Install composer dependencies, retried for registry hiccups. Composer
+# patches a package only when it installs it, so each retry starts from an
+# empty vendor/: a retry over a failed patch would otherwise pass with Tome
+# unpatched.
 for attempt in 1 2 3; do
   if composer install --working-dir="$PROJECT_ROOT"; then
     break
@@ -41,6 +42,7 @@ for attempt in 1 2 3; do
   fi
   echo "composer install failed (attempt $attempt of 3), retrying in 30 seconds." >&2
   sleep 30
+  rm -rf "$PROJECT_ROOT/vendor"
 done
 
 # Install Drupal directly from the committed config (adopts its site UUID -

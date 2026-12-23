@@ -279,6 +279,42 @@ describe('removing the database', { skip: !hasPhp && 'no PHP on PATH' }, () => {
   })
 })
 
+describe('retrying a command', { skip: !hasPhp && 'no PHP on PATH' }, () => {
+  // Composer patches a package only when it installs it. A retry that
+  // reused the vendor/ of a failed attempt passed with Tome unpatched.
+  // The command below fails once and leaves debris behind; a later
+  // attempt succeeds only if that debris has been cleared.
+  const retry = (withCleanup) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'druxt-retry-'))
+    const debris = path.join(dir, 'debris')
+    const tried = path.join(dir, 'tried')
+    const cmd =
+      `if [ -f '${debris}' ]; then exit 1; fi; ` +
+      `if [ -f '${tried}' ]; then exit 0; fi; ` +
+      `touch '${debris}' '${tried}'; exit 1`
+    const cleanup = withCleanup ? `static fn() => unlink(${phpString(debris)})` : 'NULL'
+    const result = spawnSync(
+      'php',
+      [
+        '-r',
+        `require ${phpString(HELPERS)}; ` +
+          `\\QuickstartTomeDevTools\\passthru_with_retries(${phpString(cmd)}, 2, 0, ${cleanup});`,
+      ],
+      { cwd: dir, encoding: 'utf8' }
+    )
+    fs.rmSync(dir, { recursive: true, force: true })
+    return result.status
+  }
+
+  it('undoes the failed attempt before the next one', () => {
+    assert.equal(retry(true), 0)
+  })
+
+  it('fails without the cleanup, which is what the cleanup is for', () => {
+    assert.equal(retry(false), 1)
+  })
+})
+
 describe('a failing drush command', { skip: !hasPhp && 'no PHP on PATH' }, () => {
   it('prints what drush printed before the failure message', () => {
     // Provision captures drush's output, so without this a failed import

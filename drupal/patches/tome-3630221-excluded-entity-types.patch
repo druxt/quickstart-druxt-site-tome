@@ -1,0 +1,91 @@
+diff --git a/README.txt b/README.txt
+index e5114ddd8d04761042d6c6f13bce89dea1930234..05a09c2ea01c8e2441ac110ff781a359a94daf92 100644
+--- a/README.txt
++++ b/README.txt
+@@ -38,6 +38,8 @@ in settings.php are:
+    generation. Useful for system paths.
+  - tome_sync_encoder: The encoder to use when exporting content. Defaults to
+    "json" but "yaml" is also available in an experimental state.
++ - tome_sync_excluded_entity_types: An array of entity type IDs to never
++   export, in addition to content moderation states.
+ 
+ Config is exported to your config sync directory. It's recommended that you set
+ this to "../config" with a settings.php line like:
+diff --git a/modules/tome_sync/src/Exporter.php b/modules/tome_sync/src/Exporter.php
+index c0a92812494d3ec1f49d515614bb4c9ac6a2786c..f4c1efad1b709cde229b3bb517b7359e8ffd38a5 100644
+--- a/modules/tome_sync/src/Exporter.php
++++ b/modules/tome_sync/src/Exporter.php
+@@ -113,12 +113,22 @@ class Exporter implements ExporterInterface {
+     $this->encoderFormat = Settings::get('tome_sync_encoder', 'json');
+   }
+ 
++  /**
++   * Gets the entity types that should never be exported.
++   *
++   * @return string[]
++   *   An array of entity type IDs.
++   */
++  protected function getExcludedTypes() {
++    return array_merge(static::$excludedTypes, Settings::get('tome_sync_excluded_entity_types', []));
++  }
++
+   /**
+    * {@inheritdoc}
+    */
+   public function getContentToExport() {
+     $entities = [];
+-    $definitions = array_diff_key($this->entityTypeManager->getDefinitions(), array_flip(static::$excludedTypes));
++    $definitions = array_diff_key($this->entityTypeManager->getDefinitions(), array_flip($this->getExcludedTypes()));
+     foreach ($definitions as $entity_type) {
+       if (is_a($entity_type->getClass(), '\Drupal\Core\Entity\ContentEntityInterface', TRUE)) {
+         $storage = $this->entityTypeManager->getStorage($entity_type->id());
+@@ -144,7 +154,7 @@ class Exporter implements ExporterInterface {
+    * {@inheritdoc}
+    */
+   public function exportContent(ContentEntityInterface $entity) {
+-    if (in_array($entity->getEntityTypeId(), static::$excludedTypes, TRUE)) {
++    if (in_array($entity->getEntityTypeId(), $this->getExcludedTypes(), TRUE)) {
+       return;
+     }
+     $this->switchToAdmin();
+diff --git a/modules/tome_sync/tests/src/Kernel/ExporterTest.php b/modules/tome_sync/tests/src/Kernel/ExporterTest.php
+index 0de579f8b405ed064e33e62f47b8b769d129fafe..14e4f5b2d67fcdd007faf5cc37390b82ac8ca8d0 100644
+--- a/modules/tome_sync/tests/src/Kernel/ExporterTest.php
++++ b/modules/tome_sync/tests/src/Kernel/ExporterTest.php
+@@ -208,6 +208,36 @@ class ExporterTest extends TestBase {
+     $this->assertArrayNotHasKey('content_moderation_state', \Drupal::service('tome_sync.exporter')->getContentToExport());
+   }
+ 
++  /**
++   * @covers \Drupal\tome_sync\Exporter::getContentToExport
++   * @covers \Drupal\tome_sync\Exporter::exportContent
++   */
++  public function testExcludedTypesSetting() {
++    $settings = Settings::getInstance() ? Settings::getAll() : [];
++    $settings['tome_sync_excluded_entity_types'] = ['user'];
++    new Settings($settings);
++
++    /** @var \Drupal\tome_sync\ExporterInterface $exporter */
++    $exporter = \Drupal::service('tome_sync.exporter');
++    $content_to_export = $exporter->getContentToExport();
++    $this->assertArrayNotHasKey('user', $content_to_export);
++    $this->assertArrayHasKey('node', $content_to_export);
++
++    /** @var \Drupal\Core\Config\StorageInterface $storage */
++    $storage = \Drupal::service('tome_sync.storage.content');
++
++    $user = $this->createUser();
++    $this->assertFalse($storage->exists(TomeSyncHelper::getContentName($user)));
++
++    $article = Node::create([
++      'type' => 'article',
++      'title' => 'My article',
++      'uid' => $user->id(),
++    ]);
++    $article->save();
++    $this->assertTrue($storage->exists(TomeSyncHelper::getContentName($article)));
++  }
++
+   /**
+    * @covers \Drupal\tome_sync\Exporter::exportContent
+    */
